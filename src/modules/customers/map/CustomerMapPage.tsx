@@ -229,7 +229,7 @@ export function CustomerMapPage() {
   }
 
   return (
-    <div className="relative h-full min-h-[420px]">
+    <div className="relative h-full min-h-0">
       <h1 className="sr-only">Customer map</h1>
       {/* The SDK styles its container `position: relative`, so size it from a positioned wrapper. */}
       <div className="absolute inset-0">
