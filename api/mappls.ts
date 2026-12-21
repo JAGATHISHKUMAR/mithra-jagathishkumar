@@ -210,12 +210,18 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     sendJson(res, 400, 'bad_request', 'The Mappls proxy URL is invalid.')
     return
   }
-  if (!requestUrl.pathname.startsWith(`${PROXY_PREFIX}/`)) {
+  if (requestUrl.pathname !== PROXY_PREFIX && !requestUrl.pathname.startsWith(`${PROXY_PREFIX}/`)) {
     sendJson(res, 404, 'not_found', 'No such Mappls proxy endpoint.')
     return
   }
 
-  const path = requestUrl.pathname.slice(PROXY_PREFIX.length)
+  const rewrittenPaths = requestUrl.searchParams.getAll('__mappls_path')
+  if (rewrittenPaths.length > 1) {
+    sendJson(res, 400, 'bad_request', 'The Mappls proxy path is ambiguous.')
+    return
+  }
+  const routePath = rewrittenPaths[0] ?? requestUrl.pathname.slice(PROXY_PREFIX.length)
+  const path = routePath.startsWith('/') ? routePath : `/${routePath}`
   let decodedPath: string
   try {
     decodedPath = decodeURIComponent(path)
@@ -260,7 +266,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
 
   const upstreamUrl = new URL(path, MAPPLS_ORIGIN)
   requestUrl.searchParams.forEach((value, key) => {
-    if (key.toLowerCase() !== 'key') upstreamUrl.searchParams.append(key, value)
+    if (key.toLowerCase() !== 'key' && key.toLowerCase() !== '__mappls_path') upstreamUrl.searchParams.append(key, value)
   })
   upstreamUrl.searchParams.set('key', serverKey)
 

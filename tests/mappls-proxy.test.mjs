@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Readable } from 'node:stream'
-import handler, { isAllowedMapplsRequest, sanitizeMapplsResponse } from '../api/mappls/[...path].ts'
+import handler, { isAllowedMapplsRequest, sanitizeMapplsResponse } from '../api/mappls.ts'
 
 test('Mappls proxy allows only the app read endpoints and route calculations', () => {
   assert.equal(isAllowedMapplsRequest('/v1/styles/day.json', 'GET'), true)
@@ -46,7 +46,7 @@ test('Mappls proxy injects its server key upstream and redacts it from the brows
     const request = Readable.from([])
     Object.assign(request, {
       method: 'GET',
-      url: '/api/mappls/v1/styles/day.json?key=browser-proxy',
+      url: '/api/mappls?__mappls_path=%2Fv1%2Fstyles%2Fday.json&key=browser-proxy',
       headers: {
         origin: 'https://mithra-mapplworld.vercel.app',
         referer: 'https://mithra-mapplworld.vercel.app/',
@@ -65,6 +65,7 @@ test('Mappls proxy injects its server key upstream and redacts it from the brows
     await handler(request, response)
 
     assert.equal(new URL(upstreamUrl).searchParams.get('key'), serverKey)
+    assert.equal(new URL(upstreamUrl).searchParams.has('__mappls_path'), false)
     assert.equal(upstreamHeaders.get('x-mappls-key'), serverKey)
     assert.equal(response.statusCode, 200)
     assert.equal(response.body.includes(serverKey), false)

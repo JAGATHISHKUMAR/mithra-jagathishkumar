@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/api/mappls/:path*",
+      "destination": "/api/mappls?__mappls_path=/:path*"
+    },
+    {
       "source": "/:path((?!api/mappls/).*)",
       "destination": "/index.html"
     }
