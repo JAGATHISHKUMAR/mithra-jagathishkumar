@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">MITHRA</string>
+    <string name="title_activity_main">MITHRA</string>
+    <string name="package_name">app.mithra.field</string>
+    <string name="custom_url_scheme">app.mithra.field</string>
+</resources>
