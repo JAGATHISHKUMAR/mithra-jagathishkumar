@@ -1,13 +1,9 @@
 import { MapplsError } from '@mapplsworld/sdk'
-import { MapplsConfigError } from './client'
 
 export type FriendlyError = { title: string; message: string; retryable: boolean; code?: string; requestId?: string }
 
 /** Turns an SDK error into words an officer can act on, keeping the API's code and request id for support. */
 export function describeMapplsError(e: unknown): FriendlyError {
-  if (e instanceof MapplsConfigError) {
-    return { title: 'Mappls World not configured', message: `${e.message} Set VITE_MAPPLS_PUBLIC_KEY to a publishable mpk_ key.`, retryable: false }
-  }
   if (!MapplsError.is(e)) {
     return { title: 'Something went wrong', message: e instanceof Error ? e.message : String(e), retryable: true }
   }
@@ -21,7 +17,7 @@ export function describeMapplsError(e: unknown): FriendlyError {
       return { ...base, title: 'Outside coverage', message: 'One of these places is outside the area Mappls can route in.', retryable: false }
     case 'unauthorized':
     case 'forbidden':
-      return { ...base, title: 'Map key refused', message: `${e.message} Check the publishable key and its allowed origins and APIs.`, retryable: false }
+      return { ...base, title: 'Map proxy refused the request', message: `${e.message} Check the server-side Mappls key and allowed app origins.`, retryable: false }
     case 'network':
       return { ...base, title: 'No connection', message: 'Could not reach Mappls. Check your internet connection.', retryable: true }
     case 'timeout':

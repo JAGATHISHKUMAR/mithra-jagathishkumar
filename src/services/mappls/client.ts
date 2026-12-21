@@ -1,17 +1,12 @@
 import { MapplsClient } from '@mapplsworld/sdk'
-import { getPublishableKey, MAPPLS_API_BASE } from './config'
+import { MAPPLS_API_BASE, MAPPLS_PROXY_KEY } from './config'
 
 let client: MapplsClient | null = null
 
-/** No usable publishable key: a setup problem, not something a retry can fix. */
-export class MapplsConfigError extends Error {}
-
-/** The shared REST client (publishable key, browser-safe). Throws if no usable key is configured. */
+/** The shared REST client. The proxy replaces the placeholder with its server-side key. */
 export function mappls(): MapplsClient {
   if (client) return client
-  const key = getPublishableKey()
-  if (!key.ok) throw new MapplsConfigError(key.reason === 'missing' ? 'Mappls World key is not configured.' : 'Mappls World key is not a publishable (mpk_) key.')
-  client = new MapplsClient({ apiKey: key.key, baseUrl: MAPPLS_API_BASE, lang: 'en' })
+  client = new MapplsClient({ apiKey: MAPPLS_PROXY_KEY, baseUrl: MAPPLS_API_BASE, lang: 'en' })
   return client
 }
 

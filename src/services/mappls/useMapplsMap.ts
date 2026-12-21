@@ -1,11 +1,10 @@
 import { isSupported, MapplsMap, type MapplsMapEvents, type MapplsMapOptions } from '@mapplsworld/maps-gl'
 import { useEffect, useRef, useState } from 'react'
-import { getPublishableKey, MAPPLS_API_BASE } from './config'
+import { MAPPLS_API_BASE, MAPPLS_PROXY_KEY } from './config'
 
 export type MapStatus =
   | { state: 'loading' }
   | { state: 'ready' }
-  | { state: 'no-key'; reason: 'missing' | 'secret-key' | 'bad-format' }
   | { state: 'error'; code: MapplsMapEvents['error']['code'] | 'unsupported' | 'init'; message: string; status?: number }
 
 type Options = Pick<MapplsMapOptions, 'center' | 'zoom' | 'padding'>
@@ -18,8 +17,6 @@ export function useMapplsMap(options: Options) {
   const containerRef = useRef<HTMLDivElement>(null)
   const [map, setMap] = useState<MapplsMap | null>(null)
   const [status, setStatus] = useState<MapStatus>(() => {
-    const keyCheck = getPublishableKey()
-    if (!keyCheck.ok) return { state: 'no-key', reason: keyCheck.reason }
     if (!isSupported()) return { state: 'error', code: 'unsupported', message: 'This browser cannot draw the map (WebGL is unavailable).' }
     return { state: 'loading' }
   })
@@ -28,13 +25,12 @@ export function useMapplsMap(options: Options) {
 
   useEffect(() => {
     const el = containerRef.current
-    const check = getPublishableKey()
-    if (!el || !check.ok || !isSupported()) return
+    if (!el || !isSupported()) return
 
     let instance: MapplsMap
     try {
       instance = new MapplsMap(el, {
-        apiKey: check.key,
+        apiKey: MAPPLS_PROXY_KEY,
         apiBase: MAPPLS_API_BASE,
         theme: 'light',
         language: 'en',

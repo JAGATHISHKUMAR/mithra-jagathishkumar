@@ -1,16 +1,11 @@
-/** Mappls World configuration. Only the publishable (mpk_) key is ever read in the browser. */
-export const MAPPLS_API_BASE = 'https://api.mappls.world'
+const productionProxy = 'https://mithra-mapplworld.vercel.app/api/mappls'
+const defaultProxy = import.meta.env.PROD && import.meta.env.MODE !== 'android'
+  ? '/api/mappls'
+  : productionProxy
 
-export type KeyCheck = { ok: true; key: string } | { ok: false; reason: 'missing' | 'secret-key' | 'bad-format' }
-
-export function getPublishableKey(): KeyCheck {
-  const key = (import.meta.env.VITE_MAPPLS_PUBLIC_KEY ?? '').trim()
-  if (!key) return { ok: false, reason: 'missing' }
-  // Secret keys must never reach the browser; Mappls rejects them from any page anyway.
-  if (key.startsWith('msk_')) return { ok: false, reason: 'secret-key' }
-  if (!key.startsWith('mpk_')) return { ok: false, reason: 'bad-format' }
-  return { ok: true, key }
-}
+/** The browser talks only to our proxy; this placeholder is replaced server-side. */
+export const MAPPLS_PROXY_KEY = 'browser-proxy'
+export const MAPPLS_API_BASE = (import.meta.env.VITE_MAPPLS_PROXY_BASE?.trim() || defaultProxy).replace(/\/+$/, '')
 
 /** Marker colours, kept in step with the CSS status tokens. */
 export const MARKER_COLOURS = {

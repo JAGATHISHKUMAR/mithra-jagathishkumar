@@ -1,8 +1,8 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
-  /** Mappls World publishable key (mpk_…). Never an msk_ secret key. */
-  readonly VITE_MAPPLS_PUBLIC_KEY?: string
+  /** Optional Mappls proxy URL override; this is an endpoint, never a credential. */
+  readonly VITE_MAPPLS_PROXY_BASE?: string
   /** MITHRA API origin for the Android app build (e.g. http://192.168.1.20:8787). Empty on the web. */
   readonly VITE_API_BASE?: string
 }

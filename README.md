@@ -8,13 +8,15 @@
 
 ```bash
 npm install
-cp .env.example .env   # then set VITE_MAPPLS_PUBLIC_KEY=mpk_…
+cp .env.example .env
 npm run dev            # http://localhost:5173
 npm run api            # optional, second terminal: MITHRA API on 127.0.0.1:8787 (Vite proxies /api)
 ```
 
-- `VITE_MAPPLS_PUBLIC_KEY` must be a Mappls World **publishable** key (`mpk_…`) whose allowed origins include your dev/prod origin.
-- Never put an `msk_` secret key in any `VITE_` variable: those are shipped to the browser. Secret keys belong only in server-side variables (no `VITE_` prefix). `vite.config.ts` refuses to start or build if `VITE_MAPPLS_PUBLIC_KEY` holds an `msk_` key.
+- The browser sends Mappls requests through the Vercel server-side proxy; no Mappls credential is bundled into the site or APK. The production proxy is the default for local development and Android builds.
+- In Vercel, configure `MAPPLS_SERVER_KEY` as a server-only environment variable (never prefix it with `VITE_`). Prefer a Mappls server-only `msk_…` key. The proxy also accepts a publishable `mpk_…` key, but that key remains publishable by nature.
+- `VITE_MAPPLS_PUBLIC_KEY` is rejected at build time. For a custom proxy URL, set the non-secret `VITE_MAPPLS_PROXY_BASE`. For a custom site origin, add its exact origin to `MAPPLS_PROXY_ALLOWED_ORIGINS` in Vercel.
+- The proxy allows only the app's map/search/routing endpoints and applies an in-memory per-client rate limit. It is not user authentication; use Vercel Firewall rate limits and provider quotas for stronger abuse protection.
 
 ## Search, 3D and immersive route view
 
@@ -55,7 +57,7 @@ Each map (Customer Map, Visit Planner, Branch dashboard) has:
 
 ## Mobile app: Android APK and installable PWA
 
-The same app ships two ways. Both use the Mappls publishable key from `.env`.
+The same app ships two ways. Both call the Vercel Mappls proxy; the Mappls key stays server-side.
 
 ### Android APK (Capacitor)
 
@@ -75,7 +77,7 @@ The app runs inside an Android WebView. In the app:
    The APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`.
 4. To install it, either run `adb install -r android/app/build/outputs/apk/debug/app-debug.apk` (with USB debugging on), or copy the file to the phone and allow "install unknown apps". Allow the location and microphone permissions when the app asks.
 
-After changing web code, `npm run build:android` refreshes the app's files, and `npm run android:apk` rebuilds the APK. The app identifier is `app.mithra.field`. The app loads from `https://localhost`, and the Mappls key accepts that origin.
+After changing web code, `npm run build:android` refreshes the app's files, and `npm run android:apk` rebuilds the APK. The app identifier is `app.mithra.field`. The app loads from `https://localhost`; the proxy's default origin allowlist includes that WebView origin.
 
 ### PWA
 
