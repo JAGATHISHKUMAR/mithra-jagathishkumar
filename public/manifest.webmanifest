@@ -1,10 +1,10 @@
 {
-  "name": "MITHRA – Field Operations Copilot",
+  "name": "MITHRA · powered by Mappls World",
   "short_name": "MITHRA",
-  "description": "Intelligence on the Ground. AI-powered field operations copilot for microfinance.",
-  "start_url": "/",
+  "description": "Field workforce platform for every industry, with Mappls World maps. Intelligence on the Ground.",
+  "start_url": "/field",
   "display": "standalone",
-  "background_color": "#F6F8FA",
+  "background_color": "#FFFFFF",
   "theme_color": "#FFFFFF",
   "icons": [
     {
@@ -41,8 +41,8 @@
   ],
   "shortcuts": [
     {
-      "name": "Add new customer",
-      "url": "/sourcing/new",
+      "name": "Today",
+      "url": "/today",
       "icons": [
         {
           "src": "/icons/icon-192.png",
@@ -51,8 +51,8 @@
       ]
     },
     {
-      "name": "Record visit",
-      "url": "/voice",
+      "name": "My work",
+      "url": "/work",
       "icons": [
         {
           "src": "/icons/icon-192.png",
@@ -61,8 +61,8 @@
       ]
     },
     {
-      "name": "Today's tasks",
-      "url": "/tasks",
+      "name": "Work map",
+      "url": "/work/map",
       "icons": [
         {
           "src": "/icons/icon-192.png",

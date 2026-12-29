@@ -4,14 +4,11 @@
  * fallback; the result says which path produced it.
  */
 import { today } from '../../utils/date'
+import { API_BASE } from '../apiBase'
+import { authHeaders } from '../auth/session'
 import { parseVisitReport } from './visitParser'
 import { sanitizeDraft, type CustomerOption, type Extraction } from './visitReport'
 
-/**
- * Where the MITHRA API is. Empty for the web app (same origin; Vite proxies /api). The Android app sets
- * VITE_API_BASE (e.g. http://192.168.1.20:8787) because its pages are not served by Vite.
- */
-const API_BASE = (import.meta.env.VITE_API_BASE ?? '').replace(/\/$/, '')
 
 export type AiStatus =
   | { state: 'ready'; provider: string; model: string }
@@ -39,7 +36,7 @@ export function getAiStatus(): Promise<AiStatus> {
 async function postJson<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
   const r = await fetch(path, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', ...authHeaders() },
     body: JSON.stringify(body),
     signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(90_000)]) : AbortSignal.timeout(90_000),
   })

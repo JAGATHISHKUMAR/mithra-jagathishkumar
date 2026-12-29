@@ -11,7 +11,7 @@ export function ApiErrorNotice({ error, onRetry, compact = false }: { error: unk
       <p className="mt-0.5">{e.message}</p>
       {(e.code || e.requestId) && <p className="mt-1 text-xs text-red-700/80">{[e.code, e.requestId].filter(Boolean).join(' · ')}</p>}
       {onRetry && e.retryable && (
-        <button onClick={onRetry} className="mt-2 inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-xs font-medium text-red-900 ring-1 ring-red-200 hover:bg-red-100">
+        <button onClick={onRetry} className="mt-2 inline-flex items-center gap-1 rounded-lg bg-surface px-2.5 py-1 text-xs font-medium text-red-900 ring-1 ring-red-200 hover:bg-red-100">
           <RotateCcw className="size-3.5" aria-hidden /> Try again
         </button>
       )}

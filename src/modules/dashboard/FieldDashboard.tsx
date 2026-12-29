@@ -7,12 +7,14 @@ import { ProgressBar } from '../../components/ui/ProgressBar'
 import { SectionHeader } from '../../components/ui/SectionHeader'
 import { StatCard } from '../../components/ui/StatCard'
 import { StatusPill } from '../../components/ui/StatusPill'
-import { CURRENT_OFFICER_ID } from '../../data/demo'
+import { CURRENT_OFFICER_ID, officers } from '../../data/demo'
+import { useFieldData } from '../../data/fieldDataContext'
+import { useAuth } from '../../services/auth/authContext'
 import { getBranch, getOfficer, isOverdue, summarise, TASK_TYPE_LABEL as TYPE_LABEL, taskSubject as subjectOf, todaysTasks } from '../../data/selectors'
 import { useTasks } from '../tasks/useTasks'
 import { BRIEFING_SOURCE, dailyBriefing, nextBestVisit } from '../../services/ai/briefing'
 import { BriefingCard } from './BriefingCard'
-import { greeting, relativeDay, today } from '../../utils/date'
+import { relativeDay, today } from '../../utils/date'
 
 export function FieldDashboard() {
   const [now] = useState(() => new Date())
@@ -25,18 +27,32 @@ export function FieldDashboard() {
   const rec = nextBestVisit(officer.id, officer.lastReportedLocation, tasks)
   const briefing = dailyBriefing(officer.id, tasks)
   const recSubject = rec ? subjectOf(rec.task) : null
+  // A manager or admin is not this officer: say whose day it is instead of greeting them by the officer's name.
+  const { role } = useAuth()
+  const { canChooseOfficer, setViewAs } = useFieldData()
+  const viewingOther = canChooseOfficer && (role === 'org_admin' || role === 'branch_manager')
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 p-4 lg:p-8">
+    <div className="page-left max-w-6xl space-y-6 p-4 lg:p-8">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-sm text-ink-500">{now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
           <h1 className="text-2xl font-semibold tracking-tight lg:text-3xl">
-            {greeting(now)}, {officer.name.split(' ')[0]}
+            {viewingOther ? `${officer.name}’s collections` : 'Collections'}
           </h1>
           <p className="mt-0.5 flex items-center gap-1.5 text-sm text-ink-500">
             <MapPin className="size-4" aria-hidden /> {branch.name} · {officer.zone}
           </p>
+          {viewingOther && (
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+              <label htmlFor="dash-officer" className="text-ink-500">You are viewing the field app as</label>
+              <select id="dash-officer" value={officer.id} onChange={(e) => setViewAs(e.target.value)} className="rounded-lg border border-line bg-surface px-2 py-1 text-sm font-medium">
+                {officers.map((o) => (
+                  <option key={o.id} value={o.id}>{o.name} ({o.id})</option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
         <ButtonLink to="/map">
           <Map className="size-4" aria-hidden /> Open customer map
@@ -76,7 +92,7 @@ export function FieldDashboard() {
                   <span className="font-medium">Why: </span>
                   {rec.reasons.join('; ')}.
                 </p>
-                <p className="mt-1 text-xs text-ink-300">Distance measured from your last reported position (simulated), not by road.</p>
+                <p className="mt-1 text-xs text-ink-500">Distance measured from your last reported position (simulated), not by road.</p>
                 <div className="mt-4 flex flex-wrap gap-2">
                   <ButtonLink to={`/map?focus=${rec.task.customerId ?? rec.task.groupId}`}>
                     <Navigation className="size-4" aria-hidden /> Start visit

@@ -26,7 +26,7 @@ import { candidatesFor, type Candidate } from './candidates'
 
 const MAX_STOPS = 25 // Mappls route optimisation limit
 type PlanInput = { ids: string[]; profile: TravelProfile; endAtBranch: boolean; start: LatLng }
-const SELECTED_COLOUR = '#0d9488'
+const SELECTED_COLOUR = '#2f3fe0'
 
 export function VisitPlannerPage() {
   const officer = getOfficer(CURRENT_OFFICER_ID)!
@@ -176,7 +176,7 @@ export function VisitPlannerPage() {
             <MapPin className="mt-0.5 size-4 shrink-0" aria-hidden />
             <span>
               Start: {startPlace.status === 'ok' ? describePlace(startPlace.data) : startPlace.status === 'error' ? 'address unavailable' : 'finding address…'}
-              {pos.simulated && <span className="text-status-pending"> · simulated demo position, not live GPS</span>}
+              {pos.simulated && <span className="text-amber-800"> · simulated demo position, not live GPS</span>}
             </span>
           </p>
         </header>
@@ -184,7 +184,7 @@ export function VisitPlannerPage() {
         <div className="flex flex-wrap items-center gap-3">
           <div role="group" aria-label="Travel mode" className="flex rounded-xl border border-line bg-surface p-1">
             {(Object.keys(PROFILE_LABEL) as TravelProfile[]).map((p) => (
-              <button key={p} aria-pressed={profile === p} onClick={() => setProfile(p)} className={`rounded-lg px-3 py-1.5 text-xs font-medium ${profile === p ? 'bg-ink-900 text-white' : 'text-ink-700 hover:bg-canvas'}`}>
+              <button key={p} aria-pressed={profile === p} onClick={() => setProfile(p)} className={`rounded-lg px-3 py-1.5 text-xs font-medium ${profile === p ? 'bg-brand-tint text-brand-700 ring-1 ring-inset ring-brand-600/40' : 'text-ink-700 hover:bg-canvas'}`}>
                 {PROFILE_LABEL[p]}
               </button>
             ))}
@@ -233,7 +233,7 @@ export function VisitPlannerPage() {
           </Button>
           {selected.size === 0 && candidates.length > 0 && <p className="mt-1 text-xs text-ink-500">Select at least one stop to plan a route.</p>}
           {selected.size > MAX_STOPS && <p className="mt-1 text-xs text-status-overdue">Mappls optimises up to {MAX_STOPS} stops at a time.</p>}
-          {stale && <p className="mt-1 text-xs text-status-pending">Stops or options changed since this plan was made.</p>}
+          {stale && <p className="mt-1 text-xs text-amber-800">Stops or options changed since this plan was made.</p>}
         </div>
 
         {planInput && !stale && (
@@ -355,7 +355,7 @@ function PlanResult(p: {
         ))}
         {p.endName && itinerary.back && (
           <li className="flex items-center gap-3 px-4 py-2.5 text-sm">
-            <span className="grid size-7 shrink-0 place-items-center rounded-full bg-ink-900 text-xs font-semibold text-white">B</span>
+            <span className="grid size-7 shrink-0 place-items-center rounded-full bg-ink-950 text-xs font-semibold text-white">B</span>
             <span className="min-w-0 flex-1"><span className="block font-medium">{p.endName}</span><span className="block text-xs text-ink-500">{formatKm(itinerary.back.distanceM)}, {formatDuration(itinerary.back.durationS)} back</span></span>
           </li>
         )}

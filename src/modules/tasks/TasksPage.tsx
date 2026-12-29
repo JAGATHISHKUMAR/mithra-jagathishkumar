@@ -5,7 +5,7 @@ import { Card } from '../../components/ui/Card'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { SyntheticBadge } from '../../components/ui/SyntheticBadge'
-import { CURRENT_OFFICER_ID } from '../../data/demo'
+import { CURRENT_OFFICER_ID, dataSource } from '../../data/demo'
 import { isOpen, isOverdue, summarise, TASK_TYPE_LABEL, tasksForOfficer, todaysTasks } from '../../data/selectors'
 import type { Task, TaskType } from '../../types'
 import { today } from '../../utils/date'
@@ -65,14 +65,14 @@ export function TasksPage() {
   }
 
   return (
-    <div className="mx-auto max-w-4xl space-y-4 p-4 lg:p-8">
+    <div className="page-left max-w-4xl space-y-4 p-4 lg:p-8">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-semibold tracking-tight">Tasks</h1>
         <div className="flex items-center gap-2">
           <SyntheticBadge />
           {isModified && (
             <button onClick={reset} className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-ink-500 hover:bg-surface hover:text-ink-900" title="Discard today's status changes and restore the demo tasks">
-              <RotateCcw className="size-3.5" aria-hidden /> Reset demo tasks
+              <RotateCcw className="size-3.5" aria-hidden /> {dataSource === 'demo' ? 'Reset demo tasks' : 'Undo changes on this device'}
             </button>
           )}
         </div>
@@ -90,9 +90,9 @@ export function TasksPage() {
               role="tab"
               aria-selected={view === v.id}
               onClick={() => setFilter('view', v.id)}
-              className={`shrink-0 rounded-lg px-3 py-1.5 text-sm font-medium ${view === v.id ? 'bg-ink-900 text-white' : 'text-ink-700 hover:bg-canvas'}`}
+              className={`shrink-0 rounded-lg px-3 py-1.5 text-sm font-medium ${view === v.id ? 'bg-brand-tint text-brand-700 ring-1 ring-inset ring-brand-600/40' : 'text-ink-700 hover:bg-canvas'}`}
             >
-              {v.label} <span className={`tabular-nums ${view === v.id ? 'text-white/70' : 'text-ink-300'}`}>{buckets[v.id].length}</span>
+              {v.label} <span className={`tabular-nums ${view === v.id ? 'text-brand-700' : 'text-ink-500'}`}>{buckets[v.id].length}</span>
             </button>
           ))}
         </div>
@@ -106,7 +106,7 @@ export function TasksPage() {
       </div>
 
       <Card role="tabpanel" aria-label={`${VIEWS.find((v) => v.id === view)?.label} tasks`}>{body}</Card>
-      <p className="text-xs text-ink-500">Status changes are saved on this device for today only. Shared storage comes with the backend database.</p>
+      <p className="text-xs text-ink-500">{dataSource === 'platform' ? 'Status changes are saved to MITHRA as field task records.' : 'Status changes are saved on this device for today only, because the platform server is not in use.'}</p>
     </div>
   )
 }

@@ -49,7 +49,7 @@ export function OnboardingPage() {
   const lead = useLeads().leads.find((l) => l.id === id)
   if (!lead) {
     return (
-      <div className="mx-auto max-w-3xl p-4 lg:p-8">
+      <div className="page-left max-w-3xl p-4 lg:p-8">
         <EmptyState as="h1" icon={Users} title="Lead not found">
           <Link to="/sourcing" className="text-brand-700 underline">Back to sourcing</Link>
         </EmptyState>
@@ -58,7 +58,7 @@ export function OnboardingPage() {
   }
   if (lead.stage === 'applied' || lead.stage === 'dropped') {
     return (
-      <div className="mx-auto max-w-3xl p-4 lg:p-8">
+      <div className="page-left max-w-3xl p-4 lg:p-8">
         <EmptyState as="h1" icon={ClipboardList} title={lead.stage === 'applied' ? 'Application already submitted' : 'This lead was dropped'}>
           <Link to={`/sourcing/${lead.id}`} className="text-brand-700 underline">Open {lead.name}</Link>
         </EmptyState>
@@ -216,7 +216,7 @@ function Onboarding({ lead }: { lead: Lead }) {
   const officerName = (oid: string) => getOfficer(oid)?.name ?? oid
 
   return (
-    <div className="mx-auto max-w-4xl space-y-4 p-4 lg:p-8">
+    <div className="page-left max-w-4xl space-y-4 p-4 lg:p-8">
       <Link to={`/sourcing/${lead.id}`} className="inline-flex items-center gap-1 text-sm text-ink-500 hover:text-ink-900">
         <ArrowLeft className="size-4" aria-hidden /> {lead.name}
       </Link>

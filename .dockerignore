@@ -1,0 +1,24 @@
+# Secrets and local data never go into an image.
+.env
+.env.*
+!.env.example
+server/data
+*.db
+*.db-*
+keystore.properties
+*.jks
+*.keystore
+
+# Built or installed inside the image.
+node_modules
+dist
+dist-ssr
+
+# Not needed to build or run the web app and API.
+android
+tests
+.git
+.vscode
+.idea
+.claude
+*.log

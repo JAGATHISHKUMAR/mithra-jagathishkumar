@@ -5,7 +5,7 @@ import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { SyntheticBadge } from '../../components/ui/SyntheticBadge'
 import { CURRENT_OFFICER_ID } from '../../data/demo'
-import { customersForOfficer, todaysTasks } from '../../data/selectors'
+import { customersForOfficer, getCustomer, todaysTasks } from '../../data/selectors'
 import { extractVisitReport, getAiStatus, type AiStatus } from '../../services/ai/api'
 import { EMPTY_DRAFT, type CustomerOption, type Extraction } from '../../services/ai/visitReport'
 import { SPEECH_LANGUAGES, useSpeechRecognition } from '../../services/voice/useSpeechRecognition'
@@ -14,8 +14,8 @@ import { ReportReview } from './ReportReview'
 
 const EXAMPLES: Record<string, string> = {
   default: 'Visited Lakshmi Devi. She paid 1000 rupees and will pay the balance of 500 on Friday. She said tailoring orders are slow this month.',
-  'CUS-02': 'Met Saraswathi at her house. She could not pay today, she promised to pay 1250 rupees on the 28th. Her husband is unwell.',
-  'CUS-04': 'Manjula was not at home, the house was locked. Neighbour said she has gone to her village. Visit again tomorrow.',
+  'Saraswathi N.': 'Met Saraswathi at her house. She could not pay today, she promised to pay 1250 rupees on the 28th. Her husband is unwell.',
+  'Manjula K.': 'Manjula was not at home, the house was locked. Neighbour said she has gone to her village. Visit again tomorrow.',
 }
 
 export function VoiceReportPage() {
@@ -82,13 +82,13 @@ export function VoiceReportPage() {
   const nonEnglish = lang !== 'en-IN' && ai?.state !== 'ready'
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4 p-4 lg:p-8">
+    <div className="page-left max-w-3xl space-y-4 p-4 lg:p-8">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Voice visit report</h1>
           <p className="text-sm text-ink-500">Speak or type what happened. MITHRA fills in the report; you check it before saving.</p>
         </div>
-        <SyntheticBadge />
+        {officerCustomers.some((c) => c.synthetic) && <SyntheticBadge />}
       </div>
 
       <AiBadge status={ai} />
@@ -122,7 +122,7 @@ export function VoiceReportPage() {
         {speech.supported ? (
           <div className="flex flex-wrap items-center gap-3">
             {speech.listening ? (
-              <Button onClick={speech.stop} className="bg-status-overdue hover:bg-red-700" disabled={!!result}>
+              <Button onClick={speech.stop} className="bg-status-overdue hover:bg-status-overdue-hover" disabled={!!result}>
                 <Square className="size-4" aria-hidden /> Stop recording
               </Button>
             ) : (
@@ -172,7 +172,7 @@ export function VoiceReportPage() {
             <Button variant="secondary" onClick={manual} disabled={extracting || speech.listening}>
               <FileText className="size-4" aria-hidden /> Fill in by hand
             </Button>
-            <Button variant="ghost" onClick={() => setTranscript(EXAMPLES[selectedId ?? ''] ?? EXAMPLES.default)} disabled={extracting || speech.listening} title="Insert a sample report for this demo">
+            <Button variant="ghost" onClick={() => setTranscript(EXAMPLES[selectedId ? (getCustomer(selectedId)?.name ?? '') : ''] ?? EXAMPLES.default)} disabled={extracting || speech.listening} title="Insert a sample report for this demo">
               Use example
             </Button>
           </div>

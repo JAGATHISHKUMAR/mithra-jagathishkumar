@@ -27,7 +27,7 @@ export function CustomersPage() {
   }, [q, mineOnly])
 
   return (
-    <div className="mx-auto max-w-5xl space-y-4 p-4 lg:p-8">
+    <div className="page-left max-w-5xl space-y-4 p-4 lg:p-8">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-semibold tracking-tight">Customers</h1>
         <div className="flex flex-wrap items-center gap-2">
@@ -56,7 +56,7 @@ export function CustomersPage() {
               <li key={c.id}>
                 <Link to={`/customers/${c.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-canvas">
                   <div className="min-w-0 flex-1">
-                    <p className="truncate font-medium">{c.name} <span className="text-xs font-normal text-ink-500">{c.id}</span></p>
+                    <p className="truncate font-medium">{c.name} <span className="text-xs font-normal text-ink-500">{c.loan.loanId}</span></p>
                     <p className="truncate text-xs text-ink-500">{c.locality} · {getGroup(c.groupId)?.name}</p>
                   </div>
                   <span className="hidden text-sm tabular-nums text-ink-700 sm:block">{formatINR(c.loan.outstanding)}</span>

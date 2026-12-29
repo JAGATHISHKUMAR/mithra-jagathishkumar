@@ -33,7 +33,7 @@ export function LeadDetailPage() {
   const lead = leads.find((l) => l.id === id)
   if (!lead) {
     return (
-      <div className="mx-auto max-w-3xl p-4 lg:p-8">
+      <div className="page-left max-w-3xl p-4 lg:p-8">
         <EmptyState as="h1" icon={UserX} title="Lead not found">
           <Link to="/sourcing" className="text-brand-700 underline">Back to sourcing</Link>
         </EmptyState>
@@ -80,7 +80,7 @@ function LeadDetail({ lead }: { lead: Lead }) {
   }
 
   return (
-    <div className="mx-auto max-w-6xl space-y-4 p-4 lg:p-8">
+    <div className="page-left max-w-6xl space-y-4 p-4 lg:p-8">
       <Link to="/sourcing" className="inline-flex items-center gap-1 text-sm text-ink-500 hover:text-ink-900">
         <ArrowLeft className="size-4" aria-hidden /> Sourcing
       </Link>
@@ -94,7 +94,7 @@ function LeadDetail({ lead }: { lead: Lead }) {
             {lead.id} · {lead.locality} · lead since {formatDay(lead.createdOn)} · {officer?.name}
           </p>
         </div>
-        {lead.synthetic ? <SyntheticBadge /> : <span className="rounded-full bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700">Added on this device</span>}
+        {lead.synthetic ? <SyntheticBadge always /> : <span className="rounded-full bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700">Added on this device</span>}
       </div>
 
       {/* Pipeline */}
@@ -161,7 +161,7 @@ function LeadDetail({ lead }: { lead: Lead }) {
                 move('dropped', { dropReason: reason === 'Other' ? otherReason.trim() || 'Other' : reason })
                 setDropping(false)
               }}
-              className="bg-red-700 hover:bg-red-800"
+              className="bg-status-overdue hover:bg-status-overdue-hover"
             >
               Drop lead
             </Button>

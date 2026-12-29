@@ -7,23 +7,48 @@ def junitVersion = rootProject.ext.junitVersion
 def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
+// Release signing (npm run android:release). Read from android/keystore.properties (git-ignored; see
+// keystore.properties.example) or from MITHRA_KEYSTORE* environment variables, e.g. on a build server.
+// Without either, the release APK is built unsigned and cannot be installed. Never commit a keystore.
+def keystoreProps = new Properties()
+def keystorePropsFile = rootProject.file('keystore.properties')
+if (keystorePropsFile.exists()) keystorePropsFile.withInputStream { keystoreProps.load(it) }
+def signing = { String key, String env -> keystoreProps.getProperty(key) ?: System.getenv(env) }
+def releaseStore = signing('storeFile', 'MITHRA_KEYSTORE')
+
 android {
     namespace = "app.mithra.field"
     compileSdk = rootProject.ext.compileSdkVersion
+    // resValue below (mithra_fcm) needs this switched on.
+    buildFeatures { resValues true }
     defaultConfig {
         applicationId "app.mithra.field"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 1
-        versionName "1.0"
+        // Raise MITHRA_VERSION_CODE for every release you hand out, or Android will not install it over the last one.
+        versionCode((System.getenv('MITHRA_VERSION_CODE') ?: '1') as int)
+        versionName(System.getenv('MITHRA_VERSION_NAME') ?: "1.0")
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        // Push to the app needs Firebase: true only when android/app/google-services.json is present (git-ignored).
+        resValue "bool", "mithra_fcm", file('google-services.json').exists() ? "true" : "false"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        release {
+            if (releaseStore) {
+                storeFile rootProject.file(releaseStore)
+                storePassword signing('storePassword', 'MITHRA_KEYSTORE_PASSWORD')
+                keyAlias signing('keyAlias', 'MITHRA_KEY_ALIAS')
+                keyPassword signing('keyPassword', 'MITHRA_KEY_PASSWORD')
+            }
+        }
+    }
     buildTypes {
         release {
+            if (releaseStore) signingConfig signingConfigs.release
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }

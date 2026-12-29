@@ -24,7 +24,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         {toast && (
           <div
             key={toast.id}
-            className="pointer-events-auto flex max-w-md items-center gap-3 rounded-xl bg-ink-900 py-2.5 pl-4 pr-2 text-sm text-white shadow-card"
+            className="pointer-events-auto flex max-w-md items-center gap-3 rounded-xl bg-ink-950 py-2.5 pl-4 pr-2 text-sm text-white shadow-card"
             onMouseEnter={() => setHeld(true)}
             onMouseLeave={() => setHeld(false)}
             onFocus={() => setHeld(true)}

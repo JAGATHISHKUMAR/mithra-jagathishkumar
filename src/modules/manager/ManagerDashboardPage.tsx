@@ -5,7 +5,7 @@ import { Card } from '../../components/ui/Card'
 import { SectionHeader } from '../../components/ui/SectionHeader'
 import { StatCard } from '../../components/ui/StatCard'
 import { SyntheticBadge } from '../../components/ui/SyntheticBadge'
-import { branches, officers } from '../../data/demo'
+import { branches, dataSource, officers } from '../../data/demo'
 import { getCustomer, getOfficer } from '../../data/selectors'
 import type { VisitStatus } from '../../types'
 import { today } from '../../utils/date'
@@ -61,7 +61,7 @@ export function ManagerDashboardPage() {
     .slice(0, 8)
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6 p-4 lg:p-8">
+    <div className="page-left max-w-7xl space-y-6 p-4 lg:p-8">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-sm text-ink-500">{now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })} · today’s work</p>
@@ -252,7 +252,7 @@ export function ManagerDashboardPage() {
                   </p>
                   <p className="text-xs text-ink-500">
                     {getOfficer(v.officerId)?.name}
-                    {!v.synthetic && ' · recorded on this device'}
+                    {!v.synthetic && (dataSource === 'platform' ? ' · officer report' : ' · recorded on this device')}
                   </p>
                 </li>
               ))}

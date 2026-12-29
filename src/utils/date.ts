@@ -26,8 +26,3 @@ export function relativeDayInline(iso: string): string {
   const r = relativeDay(iso)
   return /^[A-Z][a-z]+$/.test(r) ? r.toLowerCase() : r
 }
-
-export function greeting(now = new Date()): string {
-  const h = now.getHours()
-  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
-}

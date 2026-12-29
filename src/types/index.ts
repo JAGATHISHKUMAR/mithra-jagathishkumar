@@ -1,7 +1,7 @@
 export type LatLng = { lat: number; lng: number }
 
-/** Every demo record carries this flag so the UI can label it. */
-type Synthetic = { synthetic: true }
+/** true for synthetic demo records (built-in data or the template's sample records), so the UI can label them. */
+type Synthetic = { synthetic: boolean }
 
 export type Branch = Synthetic & {
   id: string
@@ -80,7 +80,8 @@ export type Task = Synthetic & {
 /** Status shown on the map / customer profile, derived from tasks. */
 export type VisitStatus = 'pending' | 'completed' | 'overdue' | 'none'
 
-export type VisitOutcome = 'Paid' | 'Partially paid' | 'Promise to pay' | 'Not available' | 'Verification done'
+export type VisitOutcome = 'Paid' | 'Partially paid' | 'Promise to pay' | 'Not available' | 'Verification done' | 'Dispute'
+export type PaymentMode = 'Cash' | 'UPI'
 export type PaymentStatus = 'Paid in full' | 'Partly paid' | 'Not paid' | 'Not applicable'
 
 export type VisitRecord = {
@@ -91,9 +92,10 @@ export type VisitRecord = {
   outcome: VisitOutcome
   amountCollected: number
   remarks: string
-  /** true for seeded demo history; false for reports recorded on this device. */
+  /** true for synthetic demo history; false for reports recorded by an officer. */
   synthetic: boolean
   paymentStatus?: PaymentStatus
+  paymentMode?: PaymentMode
   promiseToPay?: { date: string; amount: number | null }
   customerFeedback?: string
   followUpDate?: string

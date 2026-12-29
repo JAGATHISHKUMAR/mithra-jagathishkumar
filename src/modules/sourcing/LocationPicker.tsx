@@ -21,9 +21,19 @@ const PIN = 'lead-pin'
  * Where the prospect lives: tap the map, drag the pin, search a place (Mappls Autosuggest), or use the officer's
  * position. Each pick is reverse geocoded (Mappls Reverse Geocoding) to suggest an address and its DIGIPIN.
  */
-export function LocationPicker({ value, onChange, onAddress }: { value: PickedLocation | null; onChange: (v: PickedLocation) => void; onAddress: (a: AddressFromMap) => void }) {
-  const officer = getOfficer(CURRENT_OFFICER_ID)!
-  const pos = useOfficerPosition(officer)
+type Wording = { ariaLabel?: string; tapHint?: string; pinTitle?: string }
+
+export function LocationPicker({
+  value,
+  onChange,
+  onAddress,
+  ariaLabel = "Pick the prospect's location",
+  tapHint = 'Tap the map where the prospect lives',
+  pinTitle = 'Prospect’s home (drag to adjust)',
+}: { value: PickedLocation | null; onChange: (v: PickedLocation) => void; onAddress: (a: AddressFromMap) => void } & Wording) {
+  // The demo microfinance officer, if this organisation has one; any organisation uses the device's fix wherever it is.
+  const officer = getOfficer(CURRENT_OFFICER_ID)
+  const pos = useOfficerPosition(officer, true)
   const { containerRef, map, status } = useMapplsMap({ center: value?.location ?? pos.location, zoom: 15 })
   // A new pick asks for its address once; a re-render of the same pick does not overwrite the officer's edits.
   const filledFor = useRef<string | null>(null)
@@ -49,10 +59,10 @@ export function LocationPicker({ value, onChange, onAddress }: { value: PickedLo
     if (!map) return
     map.removeMarker(PIN)
     if (value) {
-      map.addMarker({ id: PIN, location: value.location, kind: 'destination', draggable: true, colour: MARKER_COLOURS.branch, title: 'Prospect’s home (drag to adjust)' })
+      map.addMarker({ id: PIN, location: value.location, kind: 'destination', draggable: true, colour: MARKER_COLOURS.branch, title: pinTitle })
       map.easeTo({ center: value.location, duration: 400 })
     }
-  }, [map, value])
+  }, [map, value, pinTitle])
 
   const key = value ? `${value.location.lat.toFixed(5)},${value.location.lng.toFixed(5)}` : null
   const rev = useAsync(key ? `lead-rev:${key}` : null, () => reverseGeocode(value!.location))
@@ -73,7 +83,7 @@ export function LocationPicker({ value, onChange, onAddress }: { value: PickedLo
     <div className="space-y-2">
       <div className="relative h-72 overflow-hidden rounded-xl border border-line sm:h-80">
         <div className="absolute inset-0">
-          <div ref={containerRef} className="h-full w-full" aria-label="Pick the prospect's location" />
+          <div ref={containerRef} className="h-full w-full" aria-label={ariaLabel} />
         </div>
         <MapStatusOverlay status={status} />
         {status.state === 'ready' && (
@@ -89,8 +99,8 @@ export function LocationPicker({ value, onChange, onAddress }: { value: PickedLo
           />
         )}
         {status.state === 'ready' && !value && (
-          <p className="pointer-events-none absolute inset-x-0 bottom-3 z-10 mx-auto flex w-fit items-center gap-1.5 rounded-lg bg-ink-900/85 px-3 py-1.5 text-xs text-white">
-            <Hand className="size-3.5" aria-hidden /> Tap the map where the prospect lives
+          <p className="pointer-events-none absolute inset-x-0 bottom-3 z-10 mx-auto flex w-fit items-center gap-1.5 rounded-lg bg-ink-950/85 px-3 py-1.5 text-xs text-white">
+            <Hand className="size-3.5" aria-hidden /> {tapHint}
           </p>
         )}
       </div>

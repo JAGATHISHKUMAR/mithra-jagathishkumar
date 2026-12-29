@@ -110,13 +110,13 @@ export function ImmersiveRoute({ map, route, onExit, insets }: { map: MapplsMap;
         />
       </div>
       <div className="mt-1.5 flex flex-wrap items-center gap-2">
-        <button type="button" onClick={toggle} className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-700">
+        <button type="button" onClick={toggle} className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-hover">
           {running ? <Pause className="size-3.5" aria-hidden /> : <Play className="size-3.5" aria-hidden />}
           {arrived ? 'Replay' : running ? 'Pause' : 'Play'}
         </button>
         <div className="flex rounded-lg border border-line p-0.5" role="group" aria-label="Preview speed">
           {SPEEDS.map((s) => (
-            <button key={s} type="button" onClick={() => changeSpeed(s)} aria-pressed={speed === s} className={`rounded-md px-2 py-1 text-xs font-medium ${speed === s ? 'bg-ink-900 text-white' : 'text-ink-700 hover:bg-canvas'}`}>
+            <button key={s} type="button" onClick={() => changeSpeed(s)} aria-pressed={speed === s} className={`rounded-md px-2 py-1 text-xs font-medium ${speed === s ? 'bg-brand-tint text-brand-700 ring-1 ring-inset ring-brand-600/40' : 'text-ink-700 hover:bg-canvas'}`}>
               {s}×
             </button>
           ))}

@@ -6,7 +6,13 @@ const PROXY_PREFIX = '/api/mappls'
 const PLACEHOLDER_KEY = 'browser-proxy'
 const MAX_REQUEST_BYTES = 64 * 1024
 const RATE_WINDOW_MS = 60_000
-const RATE_LIMIT = 240
+// Map requests per client address per minute. A deployment can change it with MAPPLS_PROXY_RATE_LIMIT; the browser
+// tests raise it, because every page they open draws a map from the same address.
+const DEFAULT_RATE_LIMIT = 240
+const rateLimit = () => {
+  const n = Number(process.env.MAPPLS_PROXY_RATE_LIMIT)
+  return Number.isInteger(n) && n > 0 ? n : DEFAULT_RATE_LIMIT
+}
 
 const defaultAllowedOrigins = [
   'https://mithra-mapplworld.vercel.app',
@@ -42,6 +48,46 @@ const allowedPostPaths = new Set([
 ])
 
 const requestCounts = new Map<string, { startedAt: number; count: number }>()
+
+/** The server's Mappls keys in order of preference: the main one, then the backup. */
+export function mapplsKeys(): string[] {
+  const keys = [process.env.MAPPLS_SERVER_KEY, process.env.MAPPLS_SERVER_KEY_BACKUP].map((k) => k?.trim() ?? '')
+  return [...new Set(keys.filter((k) => /^(mpk|msk)_/.test(k)))]
+}
+
+/** A failed key is left alone for a while, then tried again, so the main key returns by itself when its quota renews. */
+const MAX_REST_MS = 15 * 60_000
+const restingUntil = new Map<string, number>()
+
+async function restMs(r: Response): Promise<number> {
+  const body = (await r.clone().json().catch(() => null)) as { error?: { details?: { retryAfterS?: unknown } } } | null
+  const seconds = Number(body?.error?.details?.retryAfterS ?? r.headers.get('retry-after'))
+  return Math.min(MAX_REST_MS, Math.max(1000, (Number.isFinite(seconds) && seconds > 0 ? seconds : 60) * 1000))
+}
+
+/**
+ * Sends one Mappls request with the first key that works. A key that is out of quota or refused (401, 402, 403, 429)
+ * makes way for the other; when neither works, the last answer is returned as it came.
+ */
+export async function withMapplsKey(send: (key: string) => Promise<Response>): Promise<Response> {
+  const keys = mapplsKeys()
+  if (!keys.length) throw new Error('No Mappls server key is configured.')
+  const until = (k: string) => restingUntil.get(k) ?? 0
+  const ready = keys.filter((k) => until(k) <= Date.now())
+  // With every key resting, ask only the one that is due back first.
+  const order = ready.length ? ready : [keys.reduce((a, b) => (until(b) < until(a) ? b : a))]
+  let answer: Response | undefined
+  for (const key of order) {
+    answer = await send(key)
+    if (![401, 402, 403, 429].includes(answer.status)) {
+      restingUntil.delete(key)
+      return answer
+    }
+    // 403 can be about this one endpoint, so the key is not rested for it.
+    if (answer.status !== 403) restingUntil.set(key, Date.now() + (await restMs(answer)))
+  }
+  return answer!
+}
 
 function normalizeOrigin(value: string): string | null {
   try {
@@ -105,7 +151,7 @@ function rateLimitRetryAfter(ip: string, now: number): number | null {
     }
     return null
   }
-  if (bucket.count >= RATE_LIMIT) return Math.max(1, Math.ceil((bucket.startedAt + RATE_WINDOW_MS - now) / 1000))
+  if (bucket.count >= rateLimit()) return Math.max(1, Math.ceil((bucket.startedAt + RATE_WINDOW_MS - now) / 1000))
   bucket.count += 1
   return null
 }
@@ -119,31 +165,32 @@ export function isAllowedMapplsRequest(path: string, method: string): boolean {
   return method === 'POST' && allowedPostPaths.has(path)
 }
 
-function rewriteValue(value: unknown, proxyBase: string): unknown {
-  if (Array.isArray(value)) return value.map((item) => rewriteValue(item, proxyBase))
+function rewriteValue(value: unknown, proxyBase: string, placeholder: string): unknown {
+  if (Array.isArray(value)) return value.map((item) => rewriteValue(item, proxyBase, placeholder))
   if (value && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, rewriteValue(item, proxyBase)]))
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, rewriteValue(item, proxyBase, placeholder)]))
   }
   if (typeof value !== 'string') return value
-  return rewriteMapplsUrls(value, proxyBase)
+  return rewriteMapplsUrls(value, proxyBase, placeholder)
 }
 
-export function rewriteMapplsUrls(value: string, proxyBase: string): string {
+/** `placeholder` replaces any key in URLs: the browser placeholder, or (MITHRA server) the caller's map token. */
+export function rewriteMapplsUrls(value: string, proxyBase: string, placeholder = PLACEHOLDER_KEY): string {
   return value
     .replace(/https?:\/\/api\.mappls\.world(?=\/v1(?:\/|[?#]|$))/gi, proxyBase)
     .replace(/(^|[\s"'(])\/v1\//g, `$1${proxyBase}/v1/`)
-    .replace(/([?&]key=)[^&#\s"'<>}]*/gi, `$1${PLACEHOLDER_KEY}`)
+    .replace(/([?&]key=)[^&#\s"'<>}]*/gi, `$1${placeholder}`)
 }
 
-export function sanitizeMapplsResponse(content: string, serverKey: string, proxyBase: string): string {
+export function sanitizeMapplsResponse(content: string, serverKey: string, proxyBase: string, placeholder = PLACEHOLDER_KEY): string {
   const redacted = content
-    .split(serverKey).join(PLACEHOLDER_KEY)
-    .split(encodeURIComponent(serverKey)).join(PLACEHOLDER_KEY)
+    .split(serverKey).join(placeholder)
+    .split(encodeURIComponent(serverKey)).join(placeholder)
   try {
-    return JSON.stringify(rewriteValue(JSON.parse(redacted) as unknown, proxyBase))
+    return JSON.stringify(rewriteValue(JSON.parse(redacted) as unknown, proxyBase, placeholder))
   } catch (error) {
     if (!(error instanceof SyntaxError)) throw error
-    return rewriteMapplsUrls(redacted, proxyBase)
+    return rewriteMapplsUrls(redacted, proxyBase, placeholder)
   }
 }
 
@@ -166,7 +213,28 @@ function getProxyBase(): string {
   return `${origin}${PROXY_PREFIX}`
 }
 
-export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
+/**
+ * Options for hosting the proxy elsewhere (the MITHRA server, which meters each call per customer):
+ * - proxyBase: the absolute base that URLs in responses are rewritten to (default: MAPPLS_PROXY_PUBLIC_BASE)
+ * - beforeForward: called once a request is known to be allowed; return an error to refuse it (e.g. allowance used up)
+ * - placeholderFor: the key written back into URLs in responses, so follow-up requests (tiles) carry it too
+ */
+export type ProxyOptions = {
+  proxyBase?: (origin: string) => string
+  beforeForward?: (path: string, clientKey: string | null) => { status: number; code: string; message: string } | null
+  placeholderFor?: (clientKey: string | null) => string
+}
+
+function clientKeyOf(req: IncomingMessage, url: URL): string | null {
+  const header = req.headers['x-mappls-key']
+  return url.searchParams.get('key') ?? (typeof header === 'string' ? header : null)
+}
+
+export default function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  return proxyMappls(req, res)
+}
+
+export async function proxyMappls(req: IncomingMessage, res: ServerResponse, options: ProxyOptions = {}): Promise<void> {
   const origin = requestOrigin(req)
   if (!origin || !getAllowedOrigins().has(origin)) {
     sendJson(res, 403, 'forbidden', 'This app origin is not allowed to use the Mappls proxy.')
@@ -197,8 +265,8 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     return
   }
 
-  const serverKey = process.env.MAPPLS_SERVER_KEY?.trim()
-  if (!serverKey || (!serverKey.startsWith('mpk_') && !serverKey.startsWith('msk_'))) {
+  const serverKeys = mapplsKeys()
+  if (!serverKeys.length) {
     sendJson(res, 503, 'unavailable', 'The server-side Mappls key is not configured.')
     return
   }
@@ -243,6 +311,13 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     return
   }
 
+  const clientKey = clientKeyOf(req, requestUrl)
+  const refusal = options.beforeForward?.(decodedPath, clientKey)
+  if (refusal) {
+    sendJson(res, refusal.status, refusal.code, refusal.message)
+    return
+  }
+
   let body: Buffer | undefined
   if (method === 'POST') {
     const contentType = req.headers['content-type']?.split(';', 1)[0].trim().toLowerCase()
@@ -268,11 +343,9 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   requestUrl.searchParams.forEach((value, key) => {
     if (key.toLowerCase() !== 'key' && key.toLowerCase() !== '__mappls_path') upstreamUrl.searchParams.append(key, value)
   })
-  upstreamUrl.searchParams.set('key', serverKey)
 
   const headers = new Headers({
     Accept: req.headers.accept ?? 'application/json, */*',
-    'X-Mappls-Key': serverKey,
     Origin: origin,
     Referer: `${origin}/`,
   })
@@ -283,12 +356,10 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
 
   let upstream: Response
   try {
-    upstream = await fetch(upstreamUrl, {
-      method,
-      headers,
-      body,
-      redirect: 'manual',
-      signal: AbortSignal.timeout(35_000),
+    upstream = await withMapplsKey((key) => {
+      upstreamUrl.searchParams.set('key', key)
+      headers.set('X-Mappls-Key', key)
+      return fetch(upstreamUrl, { method, headers, body, redirect: 'manual', signal: AbortSignal.timeout(35_000) })
     })
   } catch (error) {
     console.error('Mappls proxy upstream request failed', error instanceof Error ? error.name : 'unknown error')
@@ -314,14 +385,15 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   const responseBuffer = Buffer.from(await upstream.arrayBuffer())
   const contentType = upstream.headers.get('content-type') ?? ''
   if (contentType.includes('json') || contentType.startsWith('text/')) {
-    const proxyBase = getProxyBase()
-    const content = sanitizeMapplsResponse(responseBuffer.toString('utf8'), serverKey, proxyBase)
+    const proxyBase = options.proxyBase ? options.proxyBase(origin) : getProxyBase()
+    const placeholder = options.placeholderFor?.(clientKey) ?? PLACEHOLDER_KEY
+    const content = serverKeys.reduce((text, key) => sanitizeMapplsResponse(text, key, proxyBase, placeholder), responseBuffer.toString('utf8'))
     res.setHeader('Content-Length', Buffer.byteLength(content))
     res.statusCode = upstream.status
     res.end(content)
     return
   }
-  if (responseBuffer.includes(serverKey) || responseBuffer.includes(encodeURIComponent(serverKey))) {
+  if (serverKeys.some((key) => responseBuffer.includes(key) || responseBuffer.includes(encodeURIComponent(key)))) {
     sendJson(res, 502, 'unavailable', 'Mappls returned a response that could not be safely proxied.')
     return
   }

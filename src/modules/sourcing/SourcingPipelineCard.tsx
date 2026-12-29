@@ -36,7 +36,7 @@ export function SourcingPipelineCard({ officerId }: { officerId?: string | null 
             {rows.map(({ officer, counts }) => (
               <tr key={officer.id} className="border-b border-line last:border-0">
                 <th scope="row" className="py-2 pr-3 text-left font-medium">{officer.name}</th>
-                {STAGES.map((s) => <td key={s} className={`px-2 text-right ${counts[s] ? '' : 'text-ink-300'}`}>{counts[s]}</td>)}
+                {STAGES.map((s) => <td key={s} className={`px-2 text-right ${counts[s] ? '' : 'text-ink-500'}`}>{counts[s]}</td>)}
               </tr>
             ))}
           </tbody>

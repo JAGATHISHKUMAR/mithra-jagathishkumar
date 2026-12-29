@@ -14,7 +14,7 @@ const STATUS_WORD: Record<TaskStatus, string> = {
 }
 
 const btn = 'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50'
-const primary = `${btn} bg-brand-600 text-white hover:bg-brand-700`
+const primary = `${btn} bg-brand-600 text-white hover:bg-brand-hover`
 const secondary = `${btn} border border-line bg-surface text-ink-900 hover:bg-canvas`
 
 /** Status controls for one task: Start, Complete, Reschedule, Reopen, with Undo through the toast. */

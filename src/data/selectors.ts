@@ -1,11 +1,14 @@
 import type { Customer, Task, VisitRecord, VisitStatus } from '../types'
 import { today } from '../utils/date'
-import { branches, customers, groups, officers } from './demo'
+import { aliases, branches, customers, groups, officers } from './demo'
 
-export const getOfficer = (id: string) => officers.find((o) => o.id === id)
-export const getBranch = (id: string) => branches.find((b) => b.id === id)
-export const getCustomer = (id: string) => customers.find((c) => c.id === id)
-export const getGroup = (id: string) => groups.find((g) => g.id === id)
+/** Find by id, or by a built-in demo id that maps to a platform record (see FieldData.aliases). */
+const byId = <T extends { id: string }>(list: T[], id: string) => list.find((x) => x.id === id) ?? (aliases[id] ? list.find((x) => x.id === aliases[id]) : undefined)
+
+export const getOfficer = (id: string) => byId(officers, id)
+export const getBranch = (id: string) => byId(branches, id)
+export const getCustomer = (id: string) => byId(customers, id)
+export const getGroup = (id: string) => byId(groups, id)
 
 const OPEN: Task['status'][] = ['pending', 'in-progress', 'rescheduled']
 

@@ -27,3 +27,21 @@ dist-ssr
 .env
 .env.*
 !.env.example
+
+# Platform database (server/platform, SQLite)
+server/data/
+
+# Personal Claude Code settings
+.claude/settings.local.json
+
+# Android release signing: never commit
+android/keystore.properties
+*.jks
+*.keystore
+
+# Firebase: the app config and the server service-account key are never committed.
+*firebase-adminsdk*.json
+fcm-service-account*.json
+
+# Browser test results (npm run e2e)
+test-results/

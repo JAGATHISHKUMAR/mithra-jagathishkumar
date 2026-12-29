@@ -90,17 +90,17 @@ export function SourcingPage() {
     if (pts.length) map.fitBounds(pts, { padding: 56, maxZoom: 15 })
   }, [map, list, inScope, scope, stage])
 
-  const chip = (active: boolean) => `rounded-lg px-2.5 py-1.5 text-xs font-medium ${active ? 'bg-ink-900 text-white' : 'text-ink-700 hover:bg-canvas'}`
+  const chip = (active: boolean) => `rounded-lg px-2.5 py-1.5 text-xs font-medium ${active ? 'bg-brand-tint text-brand-700 ring-1 ring-inset ring-brand-600/40' : 'text-ink-700 hover:bg-canvas'}`
 
   return (
-    <div className="mx-auto max-w-7xl space-y-5 p-4 lg:p-8">
+    <div className="page-left max-w-7xl space-y-5 p-4 lg:p-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Sourcing</h1>
           <p className="text-sm text-ink-500">Prospective customers, from first contact to onboarding application.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <SyntheticBadge />
+          <SyntheticBadge always />
           <ButtonLink to="/sourcing/new"><UserPlus className="size-4" aria-hidden /> New lead</ButtonLink>
         </div>
       </div>

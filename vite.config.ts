@@ -3,7 +3,11 @@ import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv } from 'vite'
 
 // The MITHRA API (server/index.ts, `npm run api`) holds provider keys; the browser reaches it through /api.
-const api = { '/api': { target: `http://127.0.0.1:${process.env.API_PORT ?? 8787}`, changeOrigin: true } }
+// That includes /api/mappls: the server forwards Mappls World calls with its key and counts them per customer.
+const api = {
+  // xfwd passes the real client address on, so the API can tell this computer from a phone on the network.
+  '/api': { target: `http://127.0.0.1:${process.env.API_PORT ?? 8787}`, changeOrigin: true, xfwd: true },
+}
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {

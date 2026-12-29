@@ -37,7 +37,7 @@ export function TeamChart({ rows, onSelect, selected }: { rows: OfficerRow[]; on
             >
               <span className="truncate text-sm font-medium text-ink-900">{r.officer.name}</span>
               <span className="flex h-4 items-stretch gap-[2px]" style={{ width: `${(r.assigned / max) * 100}%` }} aria-hidden>
-                {segs.length === 0 && <span className="text-xs text-ink-300">No tasks</span>}
+                {segs.length === 0 && <span className="text-xs text-ink-500">No tasks</span>}
                 {segs.map((s, i) => (
                   <span
                     key={s.k}
@@ -61,7 +61,7 @@ export function TeamChart({ rows, onSelect, selected }: { rows: OfficerRow[]; on
       {hover && (
         <div
           role="tooltip"
-          className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-[calc(100%+10px)] whitespace-nowrap rounded-lg bg-ink-900 px-2.5 py-1.5 text-xs text-white shadow-card"
+          className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-[calc(100%+10px)] whitespace-nowrap rounded-lg bg-ink-950 px-2.5 py-1.5 text-xs text-white shadow-card"
           style={{ left: hover.x, top: hover.y }}
         >
           <span className="font-medium">{hover.officer}</span> · {hover.label}: {hover.value} of {hover.total}

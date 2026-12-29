@@ -134,7 +134,7 @@ export function NewLeadPage() {
   const otherCustomers = customers.filter((c) => c.officerId !== CURRENT_OFFICER_ID)
 
   return (
-    <div className="mx-auto max-w-4xl space-y-4 p-4 lg:p-8">
+    <div className="page-left max-w-4xl space-y-4 p-4 lg:p-8">
       <Link to="/sourcing" className="inline-flex items-center gap-1 text-sm text-ink-500 hover:text-ink-900">
         <ArrowLeft className="size-4" aria-hidden /> Sourcing
       </Link>

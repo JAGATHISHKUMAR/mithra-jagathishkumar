@@ -3,11 +3,11 @@ import { useId, useState, type ReactNode, type RefObject } from 'react'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { useToast } from '../../components/ui/useToast'
-import { CURRENT_OFFICER_ID } from '../../data/demo'
+import { CURRENT_OFFICER_ID, dataSource } from '../../data/demo'
 import { getCustomer, isOpen, todaysTasks } from '../../data/selectors'
 import { OUTCOMES, PAYMENT_STATUSES, reviewIssues, summarise, type CustomerOption, type Extraction, type VisitReportDraft } from '../../services/ai/visitReport'
-import type { PaymentStatus, Task, VisitOutcome, VisitRecord } from '../../types'
-import { formatDay, today } from '../../utils/date'
+import type { PaymentMode, PaymentStatus, Task, VisitOutcome, VisitRecord } from '../../types'
+import { formatDay, isoDay, today } from '../../utils/date'
 import { formatINR } from '../../utils/format'
 import { useTasks } from '../tasks/useTasks'
 
@@ -41,6 +41,7 @@ export function ReportReview({
   const [showErrors, setShowErrors] = useState(false)
   const [taskChoice, setTaskChoice] = useState<TaskChoice | null>(null)
   const [followUpChoice, setFollowUpChoice] = useState<boolean | null>(null)
+  const [mode, setMode] = useState<PaymentMode | null>(null)
 
   const set = <K extends Field>(k: K, v: VisitReportDraft[K]) => setDraft((d) => ({ ...d, [k]: v }))
   const fieldId = (f: Field) => `${uid}-${f}`
@@ -48,6 +49,10 @@ export function ReportReview({
 
   const issues = reviewIssues(draft, day)
   const errorFor = (f: Field) => (showErrors ? issues.find((i) => i.field === f && i.blocking)?.message : undefined)
+  // How the money was paid: the visit record needs it for every collection.
+  const collecting = (draft.outcome === 'Paid' || draft.outcome === 'Partially paid') && (draft.amountCollected ?? 0) > 0
+  const modeMissing = collecting && !mode
+  const modeError = showErrors && modeMissing ? 'Choose how the customer paid.' : undefined
   const warnings = issues.filter((i) => !i.blocking)
   const blocking = issues.filter((i) => i.blocking)
 
@@ -62,9 +67,9 @@ export function ReportReview({
   const createFollowUp = canFollowUp && (followUpChoice ?? true)
 
   const save = () => {
-    if (blocking.length) {
+    if (blocking.length || modeMissing) {
       setShowErrors(true)
-      document.getElementById(fieldId(blocking[0].field))?.focus()
+      document.getElementById(blocking.length ? fieldId(blocking[0].field) : `${uid}-mode`)?.focus()
       return
     }
     const customer = getCustomer(draft.customerId!)!
@@ -79,6 +84,7 @@ export function ReportReview({
       remarks: draft.remarks ?? '',
       synthetic: false,
       paymentStatus: draft.paymentStatus ?? undefined,
+      paymentMode: collecting ? (mode ?? undefined) : undefined,
       promiseToPay: draft.promiseToPay?.date ? { date: draft.promiseToPay.date, amount: draft.promiseToPay.amount } : undefined,
       customerFeedback: draft.customerFeedback ?? undefined,
       followUpDate: draft.followUpDate ?? undefined,
@@ -150,10 +156,13 @@ export function ReportReview({
         </details>
       )}
 
-      {showErrors && blocking.length > 0 && (
+      {showErrors && (blocking.length > 0 || modeError) && (
         <div role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">
           <p className="font-medium">The report is incomplete:</p>
-          <ul className="mt-1 list-disc pl-5">{blocking.map((i) => <li key={i.field + i.message}>{i.message}</li>)}</ul>
+          <ul className="mt-1 list-disc pl-5">
+            {blocking.map((i) => <li key={i.field + i.message}>{i.message}</li>)}
+            {modeError && <li>{modeError}</li>}
+          </ul>
         </div>
       )}
 
@@ -161,7 +170,7 @@ export function ReportReview({
         <FieldBox label="Customer" id={fieldId('customerId')} error={errorFor('customerId')} tag={tag(extracted('customerId'), manual)}>
           <select id={fieldId('customerId')} value={draft.customerId ?? ''} onChange={(e) => set('customerId', e.target.value || null)} aria-invalid={!!errorFor('customerId')} aria-describedby={describe(fieldId('customerId'), errorFor('customerId'))} className={input}>
             <option value="">Choose…</option>
-            {customers.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.id}) · {c.locality}</option>)}
+            {customers.map((c) => <option key={c.id} value={c.id}>{c.name} · {c.locality}</option>)}
           </select>
         </FieldBox>
 
@@ -183,12 +192,24 @@ export function ReportReview({
           <input id={fieldId('amountCollected')} type="number" inputMode="numeric" min={0} step={1} value={draft.amountCollected ?? ''} onChange={(e) => set('amountCollected', numberOrNull(e.target.value))} aria-invalid={!!errorFor('amountCollected')} aria-describedby={describe(fieldId('amountCollected'), errorFor('amountCollected'))} className={input} />
         </FieldBox>
 
+        {collecting && (
+          <div>
+            <label htmlFor={`${uid}-mode`} className="text-sm font-medium text-ink-900">Paid by</label>
+            <select id={`${uid}-mode`} value={mode ?? ''} onChange={(e) => setMode((e.target.value || null) as PaymentMode | null)} aria-invalid={!!modeError} aria-describedby={modeError ? `${uid}-mode-err` : undefined} className={input}>
+              <option value="">Choose…</option>
+              <option value="Cash">Cash</option>
+              <option value="UPI">UPI</option>
+            </select>
+            {modeError && <p id={`${uid}-mode-err`} className="mt-1 text-sm text-red-700">{modeError}</p>}
+          </div>
+        )}
+
         <fieldset className="sm:col-span-2">
           <legend className="flex items-center gap-2 text-sm font-medium text-ink-900">Promise to pay {tag(extracted('promiseToPay'), manual)}</legend>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block text-sm text-ink-700">
               Date
-              <input id={fieldId('promiseToPay')} type="date" min={day} value={draft.promiseToPay?.date ?? ''} onChange={(e) => set('promiseToPay', ptp(draft, { date: e.target.value || null }))} aria-invalid={!!errorFor('promiseToPay')} aria-describedby={describe(fieldId('promiseToPay'), errorFor('promiseToPay'))} className={input} />
+              <input id={fieldId('promiseToPay')} type="date" min={isoDay(1)} value={draft.promiseToPay?.date ?? ''} onChange={(e) => set('promiseToPay', ptp(draft, { date: e.target.value || null }))} aria-invalid={!!errorFor('promiseToPay')} aria-describedby={describe(fieldId('promiseToPay'), errorFor('promiseToPay'))} className={input} />
             </label>
             <label className="block text-sm text-ink-700">
               Amount (₹)
@@ -251,7 +272,9 @@ export function ReportReview({
         <Button onClick={save}><CheckCircle2 className="size-4" aria-hidden /> Confirm and save</Button>
         <Button variant="secondary" onClick={onCancel}>Back to the report</Button>
       </div>
-      <p className="text-xs text-ink-500">Saved on this device for today only, like task changes. Shared storage comes with the backend database.</p>
+      <p className="text-xs text-ink-500">
+        {dataSource === 'platform' ? 'Saved to MITHRA as a collection visit record, with any task changes.' : 'Saved on this device for today only, like task changes, because the platform server is not in use.'}
+      </p>
     </Card>
   )
 }

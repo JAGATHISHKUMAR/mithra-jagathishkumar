@@ -1,12 +1,17 @@
 import { MapplsClient } from '@mapplsworld/sdk'
-import { MAPPLS_API_BASE, MAPPLS_PROXY_KEY } from './config'
+import { MAPPLS_API_BASE, mapplsKey } from './config'
 
 let client: MapplsClient | null = null
+let clientKey = ''
 
-/** The shared REST client. The proxy replaces the placeholder with its server-side key. */
+/** The shared REST client, remade when the signed-in customer changes. The proxy swaps in its server-side key. */
 export function mappls(): MapplsClient {
-  if (client) return client
-  client = new MapplsClient({ apiKey: MAPPLS_PROXY_KEY, baseUrl: MAPPLS_API_BASE, lang: 'en' })
+  const key = mapplsKey()
+  if (client && clientKey === key) return client
+  clientKey = key
+  // Another person signed in: their searches and routes start afresh.
+  cache.clear()
+  client = new MapplsClient({ apiKey: key, baseUrl: MAPPLS_API_BASE, lang: 'en' })
   return client
 }
 

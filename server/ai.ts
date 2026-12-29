@@ -17,7 +17,7 @@ import { z } from 'zod/v4'
 export type AiConfig = { provider: 'anthropic' | 'none'; model: string | null }
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
-type Effort = (typeof EFFORTS)[number]
+export type Effort = (typeof EFFORTS)[number]
 
 export function readConfig(env = process.env): AiConfig & { effort: Effort } {
   const requested = env.AI_PROVIDER?.trim().toLowerCase()
@@ -55,7 +55,8 @@ function translate(e: unknown): AiError {
   return new AiError('ai_failed', 500, e instanceof Error ? e.message : 'AI request failed.')
 }
 
-async function structured<T>(schema: z.ZodType<T>, system: string, user: string, maxTokens: number): Promise<{ data: T; model: string }> {
+/** One structured-output call. Exported for the AI Builder (server/platform/builder.ts). */
+export async function structured<T>(schema: z.ZodType<T>, system: string, user: string, maxTokens: number, effort?: Effort): Promise<{ data: T; model: string }> {
   const cfg = readConfig()
   if (cfg.provider !== 'anthropic' || !cfg.model) throw new AiError('ai_not_configured', 503, 'No AI provider is configured on the server.')
   try {
@@ -65,7 +66,7 @@ async function structured<T>(schema: z.ZodType<T>, system: string, user: string,
       // Server-side fallback: if a safety classifier declines, the API retries on a fallback model.
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
-      output_config: { effort: cfg.effort, format: betaZodOutputFormat(schema) },
+      output_config: { effort: effort ?? cfg.effort, format: betaZodOutputFormat(schema) },
       system,
       messages: [{ role: 'user', content: user }],
     })

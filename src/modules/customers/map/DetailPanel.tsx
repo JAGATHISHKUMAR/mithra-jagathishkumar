@@ -145,11 +145,11 @@ function CustomerBody({ selection, tasks }: { selection: Extract<Selection, { ki
         <h2 className="text-lg font-semibold">{c.name}</h2>
         <StatusPill status={selection.status} />
       </div>
-      <p className="text-xs text-ink-500">{c.id} · {c.loan.loanId}</p>
+      <p className="text-xs text-ink-500">{c.loan.loanId} · {c.locality}</p>
       <div className="mt-4 space-y-2">
         <Row icon={MapPin}>{c.address}</Row>
         <Row icon={Users}>{group?.name ?? c.groupId}</Row>
-        <Row icon={Phone}>{c.phone} <span className="text-ink-300">(synthetic)</span></Row>
+        <Row icon={Phone}>{c.phone || 'No mobile number'}{c.synthetic && <span className="text-ink-500"> (synthetic)</span>}</Row>
         {next && <Row icon={CalendarClock}>Next: {next.title.split(' – ')[0]}, {relativeDay(next.dueDate)} {next.dueTime}</Row>}
       </div>
       <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">

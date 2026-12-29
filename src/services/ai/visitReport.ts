@@ -7,7 +7,7 @@ import type { PaymentStatus, VisitOutcome } from '../../types'
 import { formatDay } from '../../utils/date'
 import { formatINR } from '../../utils/format'
 
-export const OUTCOMES: VisitOutcome[] = ['Paid', 'Partially paid', 'Promise to pay', 'Not available', 'Verification done']
+export const OUTCOMES: VisitOutcome[] = ['Paid', 'Partially paid', 'Promise to pay', 'Not available', 'Verification done', 'Dispute']
 export const PAYMENT_STATUSES: PaymentStatus[] = ['Paid in full', 'Partly paid', 'Not paid', 'Not applicable']
 
 export type VisitReportDraft = {
@@ -82,7 +82,8 @@ export function reviewIssues(d: VisitReportDraft, day: string): Issue[] {
   const collecting = d.outcome === 'Paid' || d.outcome === 'Partially paid'
   if (collecting && !d.amountCollected) block('amountCollected', 'Enter the amount collected.')
   if (d.outcome === 'Promise to pay' && !d.promiseToPay?.date) block('promiseToPay', 'Enter the date the customer promised to pay.')
-  if (d.promiseToPay?.date && d.promiseToPay.date < day) block('promiseToPay', 'The promise-to-pay date is in the past.')
+  if (d.promiseToPay?.date && d.promiseToPay.date <= day) block('promiseToPay', 'The promise-to-pay date must be after today.')
+  if (d.outcome === 'Dispute' && !d.remarks?.trim()) block('remarks', 'Describe what the customer disputes in the remarks.')
   if (d.followUpDate && d.followUpDate < day) block('followUpDate', 'The follow-up date is in the past.')
   if (!d.paymentStatus) warn('paymentStatus', 'Payment status is not set.')
 

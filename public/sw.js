@@ -4,8 +4,8 @@
  * - /assets/* (hashed, never change): cache first.
  * - Everything else, including Mappls World maps and APIs and /api, goes to the network untouched.
  */
-const CACHE = 'mithra-shell-v1'
-const SHELL = ['/', '/manifest.webmanifest', '/favicon.svg', '/icons/icon-192.png', '/icons/icon-512.png']
+const CACHE = 'mithra-shell-v3'
+const SHELL = ['/', '/manifest.webmanifest', '/favicon.svg', '/mappls-world.svg', '/icons/icon-192.png', '/icons/icon-512.png']
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()))
@@ -50,4 +50,36 @@ self.addEventListener('fetch', (event) => {
       ),
     )
   }
+})
+
+// Phone and browser notifications (Web Push). The server encrypts each message for this browser only.
+self.addEventListener('push', (event) => {
+  let data = {}
+  try {
+    data = event.data ? event.data.json() : {}
+  } catch {
+    data = { title: 'MITHRA', body: event.data ? event.data.text() : '' }
+  }
+  event.waitUntil(
+    self.registration.showNotification(data.title || 'MITHRA', {
+      body: data.body || '',
+      icon: '/icons/icon-192.png',
+      badge: '/icons/icon-192.png',
+      tag: data.tag,
+      data: { url: data.url || '/inbox' },
+    }),
+  )
+})
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  const target = new URL(event.notification.data?.url || '/inbox', self.location.origin)
+  if (target.origin !== self.location.origin) return
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      const open = list.find((c) => new URL(c.url).origin === self.location.origin)
+      if (open) return open.navigate(target.href).then((c) => (c || open).focus())
+      return self.clients.openWindow(target.href)
+    }),
+  )
 })

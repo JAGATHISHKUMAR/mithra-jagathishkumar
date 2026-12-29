@@ -13,7 +13,7 @@ import { MapStatusOverlay } from '../customers/map/MapStatusOverlay'
 import { STATUS_FILTERS, type OfficerRow } from './teamStats'
 
 
-const OFFICER_COLOUR = '#0f766e'
+const OFFICER_COLOUR = '#2f3fe0'
 const initials = (name: string) => name.split(' ').map((w) => w[0]).join('').slice(0, 2)
 
 type Selection = { kind: 'customer' | 'officer'; id: string } | null
@@ -132,7 +132,7 @@ function CustomerDetails({ id, tasks }: { id: string; tasks: Task[] }) {
   return (
     <div className="space-y-1 pr-5 text-sm">
       <p className="font-semibold">{c.name}</p>
-      <p className="text-xs text-ink-500">{c.id} · {c.locality}</p>
+      <p className="text-xs text-ink-500">{c.loan.loanId} · {c.locality}</p>
       <p>Status: <span style={{ color: MARKER_COLOURS[s] }} className="font-medium">●</span> {STATUS_FILTERS.find((f) => f.id === s)?.label}</p>
       <p>Officer: {getOfficer(c.officerId)?.name}</p>
       <p>Overdue: {c.loan.overdueAmount ? `${formatINR(c.loan.overdueAmount)} · ${c.loan.daysPastDue} days past due` : 'none'}</p>

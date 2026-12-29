@@ -17,7 +17,7 @@ type Lookup = { status: 'idle' } | { status: 'loading' } | { status: 'error'; er
 
 const MIN_CHARS = 2
 const DEBOUNCE_MS = 300
-const SEARCH_COLOUR = '#0f766e'
+const SEARCH_COLOUR = '#2f3fe0'
 
 const km = (m?: number) => (m === undefined ? '' : m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1)} km`)
 
@@ -211,7 +211,7 @@ export function MapSearch({
           onFocus={() => setOpen(true)}
           onBlur={() => setTimeout(() => setOpen(false), 150)}
           onKeyDown={onKeyDown}
-          className="min-w-0 flex-1 bg-transparent py-2 text-sm text-ink-900 outline-none placeholder:text-ink-300 [&::-webkit-search-cancel-button]:hidden"
+          className="min-w-0 flex-1 bg-transparent py-2 text-sm text-ink-900 outline-none placeholder:text-ink-500 [&::-webkit-search-cancel-button]:hidden"
         />
         {q && (
           <button type="button" onClick={clear} aria-label="Clear search" className="rounded-md p-1 text-ink-500 hover:bg-canvas hover:text-ink-900">
@@ -246,7 +246,7 @@ export function MapSearch({
                 {o.kind === 'place' && (
                   <>
                     {lookup.status === 'ok' && lookup.mode === 'search' ? (
-                      <span className="mt-0.5 grid size-4 shrink-0 place-items-center rounded-full bg-brand-700 text-[10px] font-semibold text-white" aria-hidden>
+                      <span className="mt-0.5 grid size-4 shrink-0 place-items-center rounded-full bg-brand-600 text-[10px] font-semibold text-white" aria-hidden>
                         {i - locals.length + 1}
                       </span>
                     ) : (

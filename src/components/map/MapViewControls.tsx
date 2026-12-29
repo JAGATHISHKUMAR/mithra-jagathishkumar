@@ -67,15 +67,15 @@ export function MapViewControls({ map, className = '', children }: { map: Mappls
     <div className={`flex flex-col items-end gap-1.5 ${className}`}>
       <div className="flex gap-1.5">
         <div className="flex rounded-xl border border-line bg-surface p-1 shadow-card" role="group" aria-label="Map type">
-          <button type="button" disabled={!map} onClick={() => chooseBase('map')} aria-pressed={base === 'map'} className={`${btn} ${base === 'map' ? 'bg-ink-900 text-white' : 'text-ink-700 hover:bg-canvas'}`}>
+          <button type="button" disabled={!map} onClick={() => chooseBase('map')} aria-pressed={base === 'map'} className={`${btn} ${base === 'map' ? 'bg-brand-tint text-brand-700 ring-1 ring-inset ring-brand-600/40' : 'text-ink-700 hover:bg-canvas'}`}>
             <MapIcon className="size-3.5" aria-hidden /> Map
           </button>
-          <button type="button" disabled={!map} onClick={() => chooseBase('satellite')} aria-pressed={base === 'satellite'} className={`${btn} ${base === 'satellite' ? 'bg-ink-900 text-white' : 'text-ink-700 hover:bg-canvas'}`}>
+          <button type="button" disabled={!map} onClick={() => chooseBase('satellite')} aria-pressed={base === 'satellite'} className={`${btn} ${base === 'satellite' ? 'bg-brand-tint text-brand-700 ring-1 ring-inset ring-brand-600/40' : 'text-ink-700 hover:bg-canvas'}`}>
             <Satellite className="size-3.5" aria-hidden /> Satellite
           </button>
         </div>
         <div className="flex rounded-xl border border-line bg-surface p-1 shadow-card">
-          <button type="button" disabled={!map} onClick={toggle3d} aria-pressed={is3d} className={`${btn} ${is3d ? 'bg-brand-600 text-white' : 'text-ink-700 hover:bg-canvas'}`}>
+          <button type="button" disabled={!map} onClick={toggle3d} aria-pressed={is3d} className={`${btn} ${is3d ? 'bg-brand-tint text-brand-700 ring-1 ring-inset ring-brand-600/40' : 'text-ink-700 hover:bg-canvas'}`}>
             <Box className="size-3.5" aria-hidden /> 3D
           </button>
           {is3d && (

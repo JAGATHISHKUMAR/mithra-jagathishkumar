@@ -7,6 +7,7 @@ import { EmptyState } from '../../components/ui/EmptyState'
 import { SectionHeader } from '../../components/ui/SectionHeader'
 import { StatusPill } from '../../components/ui/StatusPill'
 import { SyntheticBadge } from '../../components/ui/SyntheticBadge'
+import { dataSource } from '../../data/demo'
 import { customerVisitStatus, getBranch, getCustomer, getGroup, getOfficer, nextFollowUp, tasksForCustomer, visitsForCustomer } from '../../data/selectors'
 import { TaskCard } from '../tasks/TaskCard'
 import { AddressCheck } from './AddressCheck'
@@ -29,7 +30,7 @@ export function Customer360Page() {
   const c = getCustomer(id)
   if (!c) {
     return (
-      <div className="mx-auto max-w-3xl p-4 lg:p-8">
+      <div className="page-left max-w-3xl p-4 lg:p-8">
         <Card><EmptyState as="h1" icon={UserX} title="Customer not found">No customer with ID “{id}”. <Link className="text-brand-700 underline" to="/customers">Back to customers</Link></EmptyState></Card>
       </div>
     )
@@ -40,7 +41,7 @@ export function Customer360Page() {
   const l = c.loan
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6 p-4 lg:p-8">
+    <div className="page-left max-w-5xl space-y-6 p-4 lg:p-8">
       <Link to="/customers" className="inline-flex items-center gap-1 text-sm text-ink-500 hover:text-ink-900"><ArrowLeft className="size-4" /> Customers</Link>
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -48,7 +49,7 @@ export function Customer360Page() {
             <h1 className="text-2xl font-semibold tracking-tight">{c.name}</h1>
             <StatusPill status={customerVisitStatus(c.id, tasks)} />
           </div>
-          <p className="text-sm text-ink-500">{c.id} · {c.locality}</p>
+          <p className="text-sm text-ink-500">{c.loan.loanId} · {c.locality}</p>
           <SyntheticBadge className="mt-2" />
         </div>
         <div className="flex flex-wrap gap-2">
@@ -104,7 +105,7 @@ export function Customer360Page() {
                 <p className="text-sm font-medium">{v.outcome}{v.amountCollected > 0 && ` · ${formatINR(v.amountCollected)}`}</p>
                 <p className="text-xs text-ink-500">
                   {relativeDay(v.date)} · {getOfficer(v.officerId)?.name}
-                  {!v.synthetic && <span className="ml-1 rounded bg-brand-50 px-1.5 py-0.5 font-medium text-brand-700">Recorded on this device</span>}
+                  {!v.synthetic && <span className="ml-1 rounded bg-brand-50 px-1.5 py-0.5 font-medium text-brand-700">{dataSource === 'platform' ? 'Officer report' : 'Recorded on this device'}</span>}
                 </p>
                 {v.promiseToPay && (
                   <p className="mt-1 text-sm text-ink-700">Promised {v.promiseToPay.amount != null ? formatINR(v.promiseToPay.amount) : 'payment'} by {formatDay(v.promiseToPay.date)}</p>

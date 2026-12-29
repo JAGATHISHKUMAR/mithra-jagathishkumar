@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Readable } from 'node:stream'
-import handler, { isAllowedMapplsRequest, sanitizeMapplsResponse } from '../api/mappls.ts'
+import handler, { isAllowedMapplsRequest, proxyMappls, sanitizeMapplsResponse, withMapplsKey } from '../api/mappls.ts'
 
 test('Mappls proxy allows only the app read endpoints and route calculations', () => {
   assert.equal(isAllowedMapplsRequest('/v1/styles/day.json', 'GET'), true)
@@ -108,5 +108,95 @@ test('Mappls proxy rejects requests from unapproved origins', async () => {
     assert.match(response.body, /origin is not allowed/)
   } finally {
     globalThis.fetch = previousFetch
+  }
+})
+
+test('Hosted proxy: the hook sees the client key and can refuse; URLs carry that key back, never the server key', async () => {
+  const serverKey = 'msk_test_only_not_a_credential'
+  const previousKey = process.env.MAPPLS_SERVER_KEY
+  const previousFetch = globalThis.fetch
+  let calls = 0
+  process.env.MAPPLS_SERVER_KEY = serverKey
+  globalThis.fetch = async () => {
+    calls++
+    return new Response(JSON.stringify({ tiles: [`https://api.mappls.world/v1/tiles/base/1/2/3.mvt?key=${serverKey}`] }), { status: 200, headers: { 'content-type': 'application/json' } })
+  }
+  const run = async (key, options) => {
+    const request = Readable.from([])
+    Object.assign(request, {
+      method: 'GET',
+      url: `/api/mappls/v1/styles/day.json?key=${key}`,
+      headers: { origin: 'http://localhost:5174', 'x-real-ip': '203.0.113.44', accept: 'application/json' },
+    })
+    const response = {
+      headers: new Map(),
+      statusCode: 0,
+      body: '',
+      setHeader(name, value) { this.headers.set(name.toLowerCase(), value) },
+      end(content = '') { this.body = content.toString() },
+    }
+    await proxyMappls(request, response, options)
+    return response
+  }
+  try {
+    const seen = []
+    const options = {
+      proxyBase: (origin) => `${origin}/api/mappls`,
+      placeholderFor: (key) => key ?? 'browser-proxy',
+      beforeForward: (path, key) => {
+        seen.push([path, key])
+        return key === 'mt1.used-up' ? { status: 429, code: 'ALLOWANCE_USED_UP', message: 'Used up.' } : null
+      },
+    }
+    const ok = await run('mt1.customer', options)
+    assert.equal(ok.statusCode, 200)
+    assert.match(ok.body, /http:\/\/localhost:5174\/api\/mappls\/v1\/tiles\/base\/1\/2\/3\.mvt\?key=mt1\.customer/)
+    assert.equal(ok.body.includes(serverKey), false)
+    const refused = await run('mt1.used-up', options)
+    assert.equal(refused.statusCode, 429)
+    assert.match(refused.body, /ALLOWANCE_USED_UP/)
+    assert.equal(calls, 1)
+    assert.deepEqual(seen, [['/v1/styles/day.json', 'mt1.customer'], ['/v1/styles/day.json', 'mt1.used-up']])
+  } finally {
+    globalThis.fetch = previousFetch
+    if (previousKey === undefined) delete process.env.MAPPLS_SERVER_KEY
+    else process.env.MAPPLS_SERVER_KEY = previousKey
+  }
+})
+
+test('A key that is out of quota or refused makes way for the other, and is tried again later', async (t) => {
+  const before = [process.env.MAPPLS_SERVER_KEY, process.env.MAPPLS_SERVER_KEY_BACKUP]
+  process.env.MAPPLS_SERVER_KEY = 'mpk_test_main'
+  process.env.MAPPLS_SERVER_KEY_BACKUP = 'mpk_test_backup'
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
+  const state = { mpk_test_main: 429, mpk_test_backup: 200 }
+  let asked = []
+  const call = async () => {
+    asked = []
+    return (await withMapplsKey(async (key) => {
+      asked.push(key)
+      return new Response(JSON.stringify(state[key] === 429 ? { error: { details: { retryAfterS: 220000 } } } : {}), { status: state[key] })
+    })).status
+  }
+  try {
+    assert.equal(await call(), 200)
+    assert.deepEqual(asked, ['mpk_test_main', 'mpk_test_backup'])
+    assert.equal(await call(), 200)
+    assert.deepEqual(asked, ['mpk_test_backup'], 'the used-up key is left alone')
+    // The backup goes down while the main one works again.
+    state.mpk_test_main = 200
+    state.mpk_test_backup = 401
+    t.mock.timers.tick(15 * 60_000)
+    assert.equal(await call(), 200)
+    assert.deepEqual(asked, ['mpk_test_main'], 'the main key is preferred once it is due back')
+    state.mpk_test_main = 429
+    assert.equal(await call(), 401, 'with both down, the answer is passed on')
+    await call()
+    assert.equal(asked.length, 1, 'with both resting, only one is asked')
+  } finally {
+    for (const [k, v] of [['MAPPLS_SERVER_KEY', before[0]], ['MAPPLS_SERVER_KEY_BACKUP', before[1]]]) {
+      if (v === undefined) delete process.env[k]
+      else process.env[k] = v
+    }
   }
 })

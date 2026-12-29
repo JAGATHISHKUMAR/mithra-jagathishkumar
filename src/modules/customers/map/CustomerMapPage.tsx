@@ -167,9 +167,9 @@ export function CustomerMapPage() {
     for (const f of features) {
       const min = Number(f.properties?.minutes)
       map.addGeoJSON(`iso-${min}`, { type: 'FeatureCollection', features: [f] } as { type: string }, {
-        fill: '#14b8a6',
+        fill: '#5060ee',
         fillOpacity: min <= 10 ? 0.22 : 0.1,
-        stroke: '#0d9488',
+        stroke: '#2f3fe0',
         strokeWidth: 1.5,
         interactive: false,
       })
@@ -269,7 +269,7 @@ export function CustomerMapPage() {
                     setRouteToPlace(true)
                   }}
                   disabled={placeNav.status === 'loading'}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-700 disabled:opacity-60"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-hover disabled:opacity-60"
                 >
                   {placeNav.status === 'loading' ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Navigation className="size-3.5" aria-hidden />}
                   Route by road
@@ -282,12 +282,12 @@ export function CustomerMapPage() {
         />
         <div className="flex rounded-xl border border-line bg-surface p-1 shadow-card" role="group" aria-label="Scope">
           {(['mine', 'branch'] as const).map((s) => (
-            <button key={s} onClick={() => setScope(s)} aria-pressed={scope === s} className={`rounded-lg px-3 py-1.5 text-xs font-medium ${scope === s ? 'bg-ink-900 text-white' : 'text-ink-700 hover:bg-canvas'}`}>
+            <button key={s} onClick={() => setScope(s)} aria-pressed={scope === s} className={`rounded-lg px-3 py-1.5 text-xs font-medium ${scope === s ? 'bg-brand-tint text-brand-700 ring-1 ring-inset ring-brand-600/40' : 'text-ink-700 hover:bg-canvas'}`}>
               {s === 'mine' ? 'My customers' : 'Whole branch'}
             </button>
           ))}
         </div>
-        <Link to="/sourcing/new" className="flex items-center gap-1.5 rounded-xl bg-brand-600 px-3 py-2 text-xs font-semibold text-white shadow-card hover:bg-brand-700" title="Add a new customer (long-press the map to add one at a spot)">
+        <Link to="/sourcing/new" className="flex items-center gap-1.5 rounded-xl bg-brand-600 px-3 py-2 text-xs font-semibold text-white shadow-card hover:bg-brand-hover" title="Add a new customer (long-press the map to add one at a spot)">
           <UserPlus className="size-3.5" aria-hidden /> Add customer
         </Link>
         <button
@@ -322,7 +322,7 @@ export function CustomerMapPage() {
           <p className="text-sm font-semibold">Add a new customer at this spot?</p>
           <p className="mt-0.5 text-xs text-ink-500">{addAt.lat.toFixed(5)}, {addAt.lng.toFixed(5)} · the address is filled in from Mappls.</p>
           <div className="mt-3 flex gap-2">
-            <Link to={`/sourcing/new?lat=${addAt.lat.toFixed(6)}&lng=${addAt.lng.toFixed(6)}`} className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-700">
+            <Link to={`/sourcing/new?lat=${addAt.lat.toFixed(6)}&lng=${addAt.lng.toFixed(6)}`} className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-hover">
               <UserPlus className="size-3.5" aria-hidden /> Add new customer
             </Link>
             <button type="button" onClick={() => setAddAt(null)} className="rounded-lg px-3 py-1.5 text-xs font-medium text-ink-700 hover:bg-canvas">Cancel</button>
