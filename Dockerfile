@@ -25,9 +25,10 @@ COPY server ./server
 COPY shared ./shared
 COPY api ./api
 COPY --from=web /app/dist ./dist
+COPY deploy/start.sh ./deploy/start.sh
 RUN mkdir -p /data && chown node:node /data
-USER node
+# start.sh begins as root only to hand /data to the "node" user; the server itself runs as "node".
 VOLUME ["/data"]
 EXPOSE 8787
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD node -e "fetch('http://127.0.0.1:'+(process.env.API_PORT||8787)+'/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
-CMD ["node", "server/index.ts", "--serve-web"]
+CMD ["sh", "/app/deploy/start.sh"]

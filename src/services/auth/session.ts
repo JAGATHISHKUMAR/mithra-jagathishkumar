@@ -68,14 +68,23 @@ export function saveSession(s: Session) {
   }
 }
 
+/**
+ * New details for the session this page already has. Someone else may have signed in from another tab since:
+ * then the stored session is theirs, and this page must not put the earlier person back.
+ */
+function refreshSession(s: Session) {
+  if (read()?.token === s.token) saveSession(s)
+  else current = s
+}
+
 export function updateSessionUser(user: SessionUser) {
   if (!current) return
-  saveSession({ ...current, user })
+  refreshSession({ ...current, user })
 }
 
 export function updateMapToken(map_token: string) {
   if (!current || current.map_token === map_token) return
-  saveSession({ ...current, map_token })
+  refreshSession({ ...current, map_token })
 }
 
 export function clearSession() {

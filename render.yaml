@@ -1,0 +1,32 @@
+# Render Blueprint: one container with a disk for the database. Steps: README, "Hosting on Render".
+services:
+  - type: web
+    name: mithra
+    runtime: docker
+    region: singapore # cannot be changed later
+    plan: 0.5c-512mb # the smallest plan that can have a disk
+    branch: workmate-platform
+    healthCheckPath: /api/health
+    numInstances: 1 # one database file, so never more than one
+    disk:
+      name: mithra-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: API_HOST
+        value: 0.0.0.0
+      - key: API_PORT
+        value: "8787"
+      - key: PORT # tells Render which port the server uses
+        value: "8787"
+      - key: PLATFORM_DB
+        value: /data/mithra.db
+      - key: TRUST_PROXY
+        value: "1"
+      # Render asks for these when you create the service. They are never kept in Git.
+      - key: MAPPLS_SERVER_KEY
+        sync: false
+      - key: MAPPLS_SERVER_KEY_BACKUP
+        sync: false

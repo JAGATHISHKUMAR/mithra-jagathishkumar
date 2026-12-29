@@ -128,6 +128,15 @@ docker run -d --name mithra -p 8787:8787 -v mithra-data:/data --env-file .env mi
 docker exec -it mithra npm run operator -- --name "Full name" --username login.name
 ```
 
+**Hosting on Render.** `render.yaml` describes the service: this Dockerfile, a 1 GB disk for the database, and one instance. It needs a paid plan, because free Render services have no disk.
+
+1. In Render, choose **New > Blueprint**, connect this repository and pick the `workmate-platform` branch.
+2. Enter `MAPPLS_SERVER_KEY` and `MAPPLS_SERVER_KEY_BACKUP` when asked, then choose **Deploy Blueprint**.
+3. When the service is live, open its **Shell** and create the operator: `cd /app && npm run operator -- --name "Full name" --username login.name`.
+4. Sign in at the service's address. For your own domain, also set `PUBLIC_URL` and `MAPPLS_PROXY_ALLOWED_ORIGINS`.
+
+Anyone who finds the site can create an account until an operator switches self sign-up off (Console > Plans), or the service runs with `SELF_SIGNUP=off`.
+
 **The first operator.** On a hosted server, nobody can open the app on the server's own computer, so create the operator with `npm run operator` on the server (inside the container with Docker). It asks for a password without showing it. With `--email` or `--phone`, the password can be left empty and the operator signs in with Google or an SMS code. Then continue in the Super Admin console as in **Sign-in and roles**.
 
 **What the site needs**
