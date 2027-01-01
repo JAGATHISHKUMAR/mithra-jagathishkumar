@@ -300,7 +300,9 @@ export function requireRole(...roles: Role[]) {
 // ---------- Routes (mounted at /api/v1/auth) ----------
 
 export const Username = z.string().trim().toLowerCase().regex(/^[a-z0-9._-]{3,40}$/, 'Use 3–40 letters, digits, dots, dashes or underscores.')
-export const Password = z.string().min(8, 'Use at least 8 characters.').max(200)
+// The few everyone tries first: one repeated character, a digit run, or "password".
+const GUESSABLE = /^(?:(.)\1+|0?123456789?0?|password\d{0,4}|qwerty(?:ui|uiop|123)?\d{0,2})$/i
+export const Password = z.string().min(8, 'Use at least 8 characters.').max(200).refine((p) => !GUESSABLE.test(p), 'That password is too easy to guess.')
 export const Name = z.string().trim().min(1, 'Enter a name.').max(80)
 
 export function parse<T>(schema: z.ZodType<T>, body: unknown): T {

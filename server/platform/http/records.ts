@@ -1,3 +1,4 @@
+import { currentActor, tenantId } from '../db.ts'
 /** Work across modules and the generated record API (Bible Ch.14). */
 import { Router } from 'express'
 import { z } from 'zod/v4'
@@ -29,6 +30,29 @@ recordsRoutes.get('/records/counts', (_req, res) => res.json({ records_by_object
 
 recordsRoutes.get('/data/:object', (req, res) => res.json(listRecords(p(req.params.object), req.query as ListQuery)))
 
+// A double tap, or a save sent again on a slow line: the same person, the same values, within a few seconds.
+const justMade = new Map<string, { id: string; at: number }>()
+const SAME_SAVE_MS = 5_000
+
+/** The record as it was just made: not one that has been changed or deleted since. */
+function untouched(object: string, id: string) {
+  try {
+    const r = getRecord(object, id).record
+    return r.deleted_at || r.system_version !== 1 ? null : r
+  } catch {
+    return null
+  }
+}
+
+/** What the save says, or null when it is too deeply nested to write out (the validation then refuses it). */
+function saveKey(parts: unknown[]) {
+  try {
+    return JSON.stringify(parts)
+  } catch {
+    return null
+  }
+}
+
 recordsRoutes.post('/data/:object', (req, res) => {
   const body = req.body
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new PlatformError(400, 'BAD_REQUEST', 'Send the record’s field values as a JSON object.')
@@ -41,7 +65,16 @@ recordsRoutes.post('/data/:object', (req, res) => {
   }
   // ?place= and ?vertical= file it somewhere other than its assignee's or creator's place (org/placing.ts).
   const placing = { place: typeof req.query.place === 'string' ? req.query.place : null, vertical: typeof req.query.vertical === 'string' ? req.query.vertical : null }
+  const now = Date.now()
+  for (const [k, v] of justMade) if (now - v.at > SAME_SAVE_MS) justMade.delete(k)
+  const key = keyId ? null : saveKey([tenantId(), currentActor().id, req.originalUrl, body])
+  const twin = key ? justMade.get(key) : undefined
+  if (twin) {
+    const again = untouched(p(req.params.object), twin.id)
+    if (again) return void res.status(200).setHeader('ETag', `"${again.system_version}"`).json({ record: again })
+  }
   const r = createRecord(p(req.params.object), body as RecordData, req.query.form ? p(req.query.form as string) : undefined, undefined, placing)
+  if (key) justMade.set(key, { id: r.id, at: now })
   if (idem && keyId) rememberIdempotent(keyId, idem.idem, r.id)
   res.status(201).setHeader('ETag', `"${r.system_version}"`).json({ record: r })
 })

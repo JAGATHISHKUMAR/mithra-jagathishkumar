@@ -969,7 +969,9 @@ CREATE TABLE IF NOT EXISTS expense_claim (
   user_id          TEXT NOT NULL,
   work_date        TEXT NOT NULL,
   kind             TEXT NOT NULL,
-  amount           REAL NOT NULL,
+  amount           REAL NOT NULL,               -- what is approved and paid
+  claimed_amount   REAL,                        -- what the person asked for, once an approver changed the amount
+  adjusted_by      TEXT, adjusted_at TEXT, adjust_note TEXT,
   km               REAL,
   vehicle          TEXT,
   rate             REAL,

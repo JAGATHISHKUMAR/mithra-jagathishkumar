@@ -1,6 +1,8 @@
+import { fieldsOf } from '../../../shared/metadata.ts'
+import { describeWel } from './conditions'
 import { AlertTriangle, CheckCircle2, CircleSlash, Loader2, PauseCircle, PlayCircle, RotateCcw, XCircle, Zap } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link, useSearchParams, useNavigate } from 'react-router'
 import type { AutomationDef } from '../../../shared/metadata.ts'
 import { Button, ButtonLink } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
@@ -70,6 +72,7 @@ function StatusPill({ status }: { status: Status }) {
 /** Every automation, its kill switch, today's runs and budget (Bible §12.3–12.4). */
 export function AutomationsPage() {
   const { snap } = useMetadata()
+  const navigate = useNavigate()
   const [data, setData] = useState<Overview | null>(null)
   const [error, setError] = useState<unknown>(null)
   const [attempt, setAttempt] = useState(0)
@@ -96,7 +99,16 @@ export function AutomationsPage() {
       <PageTitle
         title="Automation activity"
         subtitle="What ran today and what needs your attention."
-        actions={<ButtonLink variant="secondary" to="/studio/automations/runs">Run log</ButtonLink>}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="sr-only" htmlFor="new-automation">New automation for</label>
+            <select id="new-automation" value="" onChange={(e) => e.target.value && navigate(`/studio/objects/${e.target.value}?tab=automations`)} className="rounded-xl border border-line bg-surface px-3 py-2 text-sm font-medium">
+              <option value="">New automation for…</option>
+              {Object.values(snap?.objects ?? {}).sort((a, b) => a.label.localeCompare(b.label)).map((o) => <option key={o.api_name} value={o.api_name}>{o.label}</option>)}
+            </select>
+            <ButtonLink variant="secondary" to="/studio/automations/runs">Run log</ButtonLink>
+          </div>
+        }
       />
       {error ? <div className="mb-4"><PlatformErrorNotice error={error} onRetry={() => setAttempt((x) => x + 1)} /></div> : null}
       {!data && !error && <p role="status" className="flex items-center gap-2 text-sm text-ink-500"><Loader2 className="size-4 animate-spin" aria-hidden /> Loading…</p>}
@@ -132,7 +144,7 @@ export function AutomationsPage() {
                         )}
                       </div>
                       {!a.on && a.switched && <p className="mt-2 text-xs text-ink-700">Switched off by {a.switched.by}, {formatDateTime(a.switched.at)}{a.switched.reason ? `: “${a.switched.reason}”` : ''}. Nothing runs until it is on again.</p>}
-                      {a.definition.condition && <p className="mt-2 truncate text-xs text-ink-700">Only if <code className="rounded bg-canvas px-1">{a.definition.condition}</code></p>}
+                      {a.definition.condition && <p className="mt-2 truncate text-xs text-ink-700">Only if {describeWel(a.definition.condition, snap ? fieldsOf(snap, a.definition.object) : []) ?? 'its condition is met'}</p>}
                       <dl className="mt-3 grid grid-cols-3 gap-2 text-center text-xs">
                         <div className="rounded-lg bg-canvas p-2"><dt className="text-ink-500">Ran today</dt><dd className="text-base font-semibold tabular-nums">{a.today.succeeded ?? 0}</dd></div>
                         <div className="rounded-lg bg-canvas p-2"><dt className="text-ink-500">Skipped</dt><dd className="text-base font-semibold tabular-nums">{a.today.skipped ?? 0}</dd></div>

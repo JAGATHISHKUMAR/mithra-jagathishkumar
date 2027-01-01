@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         // The work-day recorder (foreground location service), see TrackerPlugin.
         registerPlugin(TrackerPlugin.class);
+        registerPlugin(SpeakerPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
     }

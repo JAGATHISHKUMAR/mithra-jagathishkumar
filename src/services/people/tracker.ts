@@ -15,7 +15,9 @@ import { getSession } from '../auth/session'
 import { papi, PlatformApiError } from '../platform/api'
 import type { Fix } from '../../../shared/people'
 
-type NativeStatus = { running: boolean; queued: number; lastFixAt: number | null; dayId: string | null; permission: 'granted' | 'denied' | 'prompt' }
+type NativeStatus = { running: boolean; queued: number; lastFixAt: number | null; dayId: string | null; permission: 'granted' | 'denied' | 'prompt'; intouch?: IntouchState }
+/** Mappls InTouch, for organisations that use it. The native service gets its credentials from the server itself. */
+export type IntouchState = 'off' | 'starting' | 'on' | 'error'
 type MithraTrackerPlugin = {
   start(o: { dayId: string; apiBase: string; token: string; intervalMs: number }): Promise<NativeStatus>
   stop(): Promise<void>
@@ -38,12 +40,13 @@ export type TrackerState = {
   lastFixAt: number | null
   lastSentAt: number | null
   error: string | null
+  intouch: IntouchState
 }
 
 const INTERVAL_MS = 30_000
 const QUEUE_KEY = (day: string) => `mithra.track.${day}`
 
-let state: TrackerState = { mode: 'off', dayId: null, queued: 0, lastFixAt: null, lastSentAt: null, error: null }
+let state: TrackerState = { mode: 'off', dayId: null, queued: 0, lastFixAt: null, lastSentAt: null, error: null, intouch: 'off' }
 const listeners = new Set<() => void>()
 const set = (patch: Partial<TrackerState>) => {
   state = { ...state, ...patch }
@@ -147,7 +150,7 @@ async function syncNative() {
         return
       }
     }
-    set({ queued: s.queued, lastFixAt: s.lastFixAt, error: s.permission === 'denied' ? 'Location is not allowed for MITHRA. Allow it in the phone’s settings (Allow all the time is not needed).' : null })
+    set({ queued: s.queued, lastFixAt: s.lastFixAt, intouch: s.intouch ?? 'off', error: s.permission === 'denied' ? 'Location is not allowed for MITHRA. Allow it in the phone’s settings (Allow all the time is not needed).' : null })
   } catch {
     // The service is not there (an older app): nothing to sync.
   }
@@ -190,7 +193,7 @@ export async function stopTracking() {
     await syncNative()
     await Native.stop().catch(() => {})
   }
-  set({ mode: 'off', dayId: null, queued: 0 })
+  set({ mode: 'off', dayId: null, queued: 0, intouch: 'off' })
 }
 
 /** Send what is waiting now (before ending the day, so its distance is complete). */

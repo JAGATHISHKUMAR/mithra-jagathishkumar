@@ -11,6 +11,7 @@ import { todayIst } from '../data.ts'
 import { can, needScreen } from '../access.ts'
 import { roadDistance } from '../roadDistance.ts'
 import { covers, forbidden, notFound, payPolicy, userById } from './common.ts'
+import { sharesWithIntouch } from './intouch.ts'
 import * as store from './store.ts'
 
 export const workdayRouter = Router()
@@ -147,7 +148,7 @@ export const Position = z.object({ lat: z.number().min(-90).max(90), lng: z.numb
 workdayRouter.get('/me/today', (_req, res) => {
   closeStaleDays()
   const d = currentDay(currentActor().id)
-  res.json({ today: todayIst(), day: d ? view(d) : null, policy: policyFor(payPolicy(), currentActor().id) })
+  res.json({ today: todayIst(), day: d ? view(d) : null, policy: policyFor(payPolicy(), currentActor().id), intouch: sharesWithIntouch() })
 })
 
 workdayRouter.post('/day/start', (req, res) => {

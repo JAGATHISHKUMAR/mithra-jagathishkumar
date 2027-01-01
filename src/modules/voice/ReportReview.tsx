@@ -9,6 +9,7 @@ import { OUTCOMES, PAYMENT_STATUSES, reviewIssues, summarise, type CustomerOptio
 import type { PaymentMode, PaymentStatus, Task, VisitOutcome, VisitRecord } from '../../types'
 import { formatDay, isoDay, today } from '../../utils/date'
 import { formatINR } from '../../utils/format'
+import { useAuth } from '../../services/auth/authContext'
 import { useTasks } from '../tasks/useTasks'
 
 type TaskChoice = 'complete' | 'reschedule' | 'none'
@@ -34,6 +35,7 @@ export function ReportReview({
   onSaved: () => void
 }) {
   const { tasks, addVisit, removeVisit, addTask, removeTask, setStatus, reschedule, restore } = useTasks()
+  const { role } = useAuth()
   const toast = useToast()
   const uid = useId()
   const day = today()
@@ -41,7 +43,7 @@ export function ReportReview({
   const [showErrors, setShowErrors] = useState(false)
   const [taskChoice, setTaskChoice] = useState<TaskChoice | null>(null)
   const [followUpChoice, setFollowUpChoice] = useState<boolean | null>(null)
-  const [mode, setMode] = useState<PaymentMode | null>(null)
+  const [mode, setMode] = useState<PaymentMode | null>(() => (manual ? null : (extraction.paymentMode ?? spokenMode(transcript))))
 
   const set = <K extends Field>(k: K, v: VisitReportDraft[K]) => setDraft((d) => ({ ...d, [k]: v }))
   const fieldId = (f: Field) => `${uid}-${f}`
@@ -121,11 +123,14 @@ export function ReportReview({
       done.push(`follow-up added for ${formatDay(draft.followUpDate)}`)
     }
 
-    toast.show(`Visit report saved for ${customer.name}${done.length ? `; ${done.join(', ')}` : ''}.`, () => {
+    // A field officer cannot take back a saved cash record (the server keeps it), so no Undo is offered for one.
+    const keptAsCash = role === 'field_officer' && dataSource === 'platform' && visit.amountCollected > 0 && !!visit.paymentMode
+    const undo = () => {
       removeVisit(visit.id)
       if (before) restore(before)
       if (followUp) removeTask(followUp.id)
-    })
+    }
+    toast.show(`Visit report saved for ${customer.name}${done.length ? `; ${done.join(', ')}` : ''}.`, keptAsCash ? undefined : undo)
     onSaved()
   }
 
@@ -230,7 +235,7 @@ export function ReportReview({
         </FieldBox>
 
         <FieldBox label="Remarks" id={fieldId('remarks')} tag={tag(extracted('remarks'), manual)} wide>
-          <textarea id={fieldId('remarks')} rows={2} value={draft.remarks ?? ''} onChange={(e) => set('remarks', e.target.value || null)} className={input} />
+          <textarea id={fieldId('remarks')} rows={5} value={draft.remarks ?? ''} onChange={(e) => set('remarks', e.target.value || null)} className={input} />
         </FieldBox>
       </div>
 
@@ -277,6 +282,13 @@ export function ReportReview({
       </p>
     </Card>
   )
+}
+
+/** How the customer paid, when the report says so and names only one way. */
+function spokenMode(text: string): PaymentMode | null {
+  const upi = /\bupi\b|\bg(?:oogle)? ?pay\b|\bphone ?pe\b|\bpaytm\b|\bonline\b/i.test(text)
+  const cash = /\bcash\b/i.test(text)
+  return upi === cash ? null : upi ? 'UPI' : 'Cash'
 }
 
 const numberOrNull = (v: string) => (v === '' ? null : Math.max(0, Math.round(Number(v))) || 0)

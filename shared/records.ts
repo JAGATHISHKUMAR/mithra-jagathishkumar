@@ -43,8 +43,9 @@ export function coerceValue(f: FieldDef, raw: unknown): { value: unknown } | { i
     case 'percent': {
       const n = typeof raw === 'number' ? raw : typeof raw === 'string' ? Number(raw.replace(/[,₹\s]/g, '')) : NaN
       if (!Number.isFinite(n)) return bad(`${f.label} must be a number.`)
-      const min = c.min ?? (f.datatype === 'percent' ? 0 : undefined)
-      const max = c.max ?? (f.datatype === 'percent' ? 100 : undefined)
+      // Unless the field says otherwise: money is not negative, and not above ₹100 crore (a slipped finger).
+      const min = c.min ?? (f.datatype === 'percent' || f.datatype === 'currency' ? 0 : undefined)
+      const max = c.max ?? (f.datatype === 'percent' ? 100 : f.datatype === 'currency' ? 1_000_000_000 : undefined)
       if (min !== undefined && n < min) return bad(`${f.label} must be at least ${min}.`, 'OUT_OF_RANGE')
       if (max !== undefined && n > max) return bad(`${f.label} must be at most ${max}.`, 'OUT_OF_RANGE')
       return { value: f.datatype === 'currency' ? Math.round(n * 100) / 100 : n }
@@ -55,6 +56,7 @@ export function coerceValue(f: FieldDef, raw: unknown): { value: unknown } | { i
       return bad(`${f.label} must be yes or no.`)
     case 'date':
       if (typeof raw !== 'string' || !validDate(raw)) return bad(`${f.label} must be a date (YYYY-MM-DD).`)
+      if (raw < '1920-01-01' || raw > '2100-12-31') return bad(`Check the year of ${f.label.toLowerCase()}.`, 'OUT_OF_RANGE')
       return { value: raw }
     case 'datetime': {
       const d = typeof raw === 'string' ? new Date(raw) : null

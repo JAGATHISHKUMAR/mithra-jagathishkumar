@@ -20,7 +20,7 @@ import { fieldsOf, TEAM_OBJECT, workflowOf, type FieldDef, type Snapshot, type W
 import { recordName, type GeoValue } from '../../shared/records.ts'
 import { can, recordAccess } from './access.ts'
 import { parse } from './auth.ts'
-import { canEdit, countVisible, countVisibleIn, listAllRecordsNamed, lookupNames, namesOfIds, readByIds, readSlim, readSlimIn, readVisible, recordNames, scopeKey, todayIst, visibleDistinct, visibleTally, type StoredRecord } from './data.ts'
+import { canEdit, countVisible, countVisibleIn, eachSlim, listAllRecordsNamed, lookupNames, namesOfIds, readByIds, readSlim, readSlimIn, readVisible, recordNames, scopeKey, todayIst, type StoredRecord, visibleDistinct, visibleTally } from './data.ts'
 import { memoForTypes } from './recMemo.ts'
 import { lowersTheSame } from './welSql.ts'
 import { tx } from './db.ts'
@@ -82,7 +82,7 @@ function workStats(snap: Snapshot, object: string, only?: string[]): Map<string,
   for (const link of workLinks(snap, object)) {
     const reader = workReader(snap, link.object, link.work)
     const fields = [link.field, ...reader.fields]
-    for (const r of only ? readSlimIn(link.object, link.field, only, fields) : readSlim(link.object, fields)) {
+    for (const r of only ? readSlimIn(link.object, link.field, only, fields) : eachSlim(link.object, fields)) {
       const cid = r.data[link.field]
       if (typeof cid !== 'string') continue
       const s = by.get(cid) ?? emptyStat()

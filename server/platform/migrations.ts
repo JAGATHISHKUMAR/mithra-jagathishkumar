@@ -149,6 +149,30 @@ export const MIGRATIONS: readonly Migration[] = [
       addColumn(d, 'expense_claim', 'manager_at', 'TEXT')
     },
   },
+  {
+    version: 6,
+    name: 'claims approved for another amount than claimed',
+    up: (d) => {
+      // Null while the approved amount is the claimed one; else what the person asked for, who changed it and why.
+      addColumn(d, 'expense_claim', 'claimed_amount', 'REAL')
+      for (const c of ['adjusted_by', 'adjusted_at', 'adjust_note']) addColumn(d, 'expense_claim', c, 'TEXT')
+    },
+  },
+  {
+    version: 7,
+    name: 'sales leads kept on the server',
+    up: (d) => {
+      d.exec(`CREATE TABLE IF NOT EXISTS lead (
+        tenant_id  TEXT NOT NULL,
+        lead_id    TEXT NOT NULL,
+        owner_user TEXT NOT NULL,
+        data       TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (tenant_id, lead_id)
+      )`)
+    },
+  },
 ]
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version

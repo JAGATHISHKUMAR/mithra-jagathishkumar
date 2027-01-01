@@ -22,8 +22,9 @@ import { runOutbox } from './platform/channels.ts'
 import { runWebhooks } from './platform/webhooks.ts'
 import { razorpayWebhook } from './platform/payments.ts'
 import { sweepReportSchedules } from './platform/reports.ts'
-import { asTenant, PLATFORM_TENANT, tenantId } from './platform/db.ts'
+import { asTenant, currentActor, PLATFORM_TENANT, tenantId } from './platform/db.ts'
 import { proxyMappls } from '../api/mappls.ts'
+import { AUDIO_TYPES, SARVAM_LLM, sarvamReady, transcribe } from './sarvam.ts'
 
 const PORT = Number(process.env.API_PORT ?? 8787)
 // `npm run api:lan` (--lan) listens on every interface so the Android app on the same Wi-Fi can reach it.
@@ -72,7 +73,8 @@ app.use((req, res, next) => {
 })
 app.use((req, res, next) => {
   const origin = req.headers.origin
-  if (origin && CORS_ORIGINS.has(origin)) {
+  // Map calls answer their own preflight: the SDK sends headers of its own (X-Mappls-Key, X-Mappls-Device).
+  if (origin && CORS_ORIGINS.has(origin) && !req.path.startsWith('/api/mappls/')) {
     res.setHeader('Access-Control-Allow-Origin', origin)
     res.setHeader('Vary', 'Origin')
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS')
@@ -91,7 +93,8 @@ app.use('/api/mappls', (req, res) => {
   // The rate limit keys on the client address, as the trusted proxies (TRUST_PROXY) report it.
   req.headers['x-real-ip'] = req.ip ?? req.socket.remoteAddress ?? 'unknown'
   void proxyMappls(req, res, {
-    proxyBase: (origin) => `${origin}/api/mappls`,
+    // The Android app's pages live at https://localhost inside the phone, so its follow-up calls need this server's address.
+    proxyBase: (origin) => `${CORS_ORIGINS.has(origin) ? `${req.protocol}://${req.get('host')}` : origin}/api/mappls`,
     placeholderFor: (key) => key ?? 'browser-proxy',
     beforeForward: (path, key) => {
       const metric = mapplsMetric(path)
@@ -121,7 +124,7 @@ app.use(express.json({ limit: '256kb' }))
 
 app.get('/api/health', (_req, res) => {
   const { provider, model } = readConfig()
-  res.json({ ok: true, ai: { configured: provider !== 'none', provider, model } })
+  res.json({ ok: true, ai: { configured: provider !== 'none', provider, model }, speech: sarvamReady() ? { provider: 'Sarvam', model: SARVAM_LLM } : null })
 })
 
 // The AI endpoints spend the provider key: signed-in users only.
@@ -133,6 +136,28 @@ app.post('/api/ai/visit-report', async (req, res) => {
   const { report, model } = await extractVisitReport(body.data)
   meter(tenantId(), 'ai.request')
   res.json({ source: 'ai', model, report })
+})
+
+// At most 20 recordings a minute for each person.
+const heardLately = new Map<string, number[]>()
+function tooManyRecordings(who: string) {
+  const since = Date.now() - 60_000
+  const at = (heardLately.get(who) ?? []).filter((t) => t > since)
+  if (at.length >= 20) return true
+  heardLately.set(who, [...at, Date.now()])
+  return false
+}
+
+// Speech to text for Indian languages. The recording is the raw request body and is not kept.
+app.post('/api/ai/transcribe', express.raw({ type: AUDIO_TYPES, limit: '4mb' }), async (req, res) => {
+  const language = String(req.query.lang ?? 'unknown')
+  const type = String(req.headers['content-type'] ?? '').split(';')[0].trim()
+  if (!Buffer.isBuffer(req.body) || !req.body.length || !/^([a-z]{2,3}-IN|unknown)$/.test(language))
+    return void res.status(400).json({ code: 'bad_request', message: 'Send a short audio recording and a language.' })
+  if (tooManyRecordings(`${tenantId()}:${currentActor().id}`)) return void res.status(429).json({ code: 'rate_limited', message: 'Too many recordings. Wait a minute, or type the report.' })
+  const heard = await transcribe(req.body, type, language)
+  meter(tenantId(), 'ai.request')
+  res.json(heard)
 })
 
 app.post('/api/ai/briefing', async (req, res) => {
@@ -237,7 +262,7 @@ setInterval(() => void runWebhooks().catch((err: unknown) => console.error('webh
 // Field indexes match the published fields (also after a database is upgraded).
 syncIndexes()
 
-app.listen(PORT, HOST, () => {
+const server = app.listen(PORT, HOST, () => {
   const { provider, model } = readConfig()
   console.log(`MITHRA ${WEB_DIR ? 'web app and API' : 'API'} on http://${HOST}:${PORT}  (AI: ${provider === 'none' ? 'not configured, app uses rule-based extraction' : `${provider} / ${model}`})`)
   if (needsSetup())
@@ -245,3 +270,8 @@ app.listen(PORT, HOST, () => {
       '\nNo one can sign in yet. Open /signin on the MITHRA site in a browser on this computer to create the MITHRA operator, or on a hosted server run\n  npm run operator -- --name "Full name" --username login.name\nThen create each customer (with its admin) in the operator console.\n',
     )
 })
+
+// Node closes a connection after 5 idle seconds. An HTTPS proxy in front (Tailscale, a load balancer) keeps idle connections
+// for up to 90 seconds and can send a request, such as a save, on one that was just closed. Keep them open longer than that.
+server.keepAliveTimeout = 95_000
+server.headersTimeout = 100_000

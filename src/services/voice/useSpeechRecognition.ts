@@ -5,6 +5,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { isNativeApp, NativeRecognition } from './nativeSpeech'
+import { SarvamRecognition, sarvamSpeechReady } from './sarvamSpeech'
 
 type RecognitionResult = { isFinal: boolean; 0: { transcript: string } }
 type RecognitionEvent = { resultIndex: number; results: ArrayLike<RecognitionResult> }
@@ -24,6 +25,8 @@ type RecognitionCtor = new () => Recognition
 
 function getCtor(): RecognitionCtor | null {
   if (typeof window === 'undefined') return null
+  // Sarvam, when the server has it, hears Indian languages better than the device does.
+  if (sarvamSpeechReady()) return SarvamRecognition as unknown as RecognitionCtor
   // In the Android app the device's own recogniser stands in for the Web Speech API.
   if (isNativeApp()) return NativeRecognition as unknown as RecognitionCtor
   const w = window as unknown as { SpeechRecognition?: RecognitionCtor; webkitSpeechRecognition?: RecognitionCtor }
@@ -34,6 +37,14 @@ export const SPEECH_LANGUAGES = [
   { code: 'en-IN', label: 'English (India)' },
   { code: 'ta-IN', label: 'தமிழ் (Tamil)' },
   { code: 'hi-IN', label: 'हिन्दी (Hindi)' },
+  // The guided questions work in all of these; free speech beyond English needs Sarvam to be understood.
+  { code: 'kn-IN', label: 'ಕನ್ನಡ (Kannada)' },
+  { code: 'te-IN', label: 'తెలుగు (Telugu)' },
+  { code: 'ml-IN', label: 'മലയാളം (Malayalam)' },
+  { code: 'mr-IN', label: 'मराठी (Marathi)' },
+  { code: 'bn-IN', label: 'বাংলা (Bengali)' },
+  { code: 'gu-IN', label: 'ગુજરાતી (Gujarati)' },
+  { code: 'pa-IN', label: 'ਪੰਜਾਬੀ (Punjabi)' },
 ] as const
 
 const ERROR_TEXT: Record<string, string> = {
@@ -49,7 +60,8 @@ const ERROR_TEXT: Record<string, string> = {
  * `onFinal` receives each finished phrase; `interim` holds the phrase still being heard.
  */
 export function useSpeechRecognition(lang: string, onFinal: (text: string) => void) {
-  const [supported] = useState(() => getCtor() !== null)
+  // Asked on every render: Sarvam becomes available only once the server has answered.
+  const supported = getCtor() !== null
   const [listening, setListening] = useState(false)
   const [interim, setInterim] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -60,6 +72,17 @@ export function useSpeechRecognition(lang: string, onFinal: (text: string) => vo
   }, [onFinal])
 
   const stop = useCallback(() => rec.current?.stop(), [])
+
+  /** Stops listening and throws away what was being heard, so it cannot answer something else. */
+  const cancel = useCallback(() => {
+    const r = rec.current
+    if (!r) return
+    r.onresult = r.onerror = r.onend = null
+    r.abort()
+    rec.current = null
+    setListening(false)
+    setInterim('')
+  }, [])
 
   const start = useCallback(() => {
     const Ctor = getCtor()
@@ -98,5 +121,5 @@ export function useSpeechRecognition(lang: string, onFinal: (text: string) => vo
   // Stop listening when the page is left.
   useEffect(() => () => rec.current?.abort(), [])
 
-  return { supported, listening, interim, error, start, stop }
+  return { supported, listening, interim, error, start, stop, cancel }
 }

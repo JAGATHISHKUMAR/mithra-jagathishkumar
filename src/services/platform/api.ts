@@ -77,7 +77,7 @@ export type StoredRecord = {
   distance_m?: number
 }
 
-export type RecordList = { total: number; records: StoredRecord[]; next_cursor: string | null; names: Record<string, string>; snapshot_seq: number }
+export type RecordList = { total: number; records: StoredRecord[]; next_cursor: string | null; names: Record<string, string>; closed_links?: string[]; snapshot_seq: number }
 
 export type DiffEntry = { type: string; key: string; label: string; op: 'create' | 'update' | 'delete' | 'unchanged'; cascade?: boolean; from_version: number | null; changes?: { path: string; before: unknown; after: unknown }[] }
 export type Plan = {

@@ -35,6 +35,8 @@ const app = express()
 app.use(express.json({ limit: '5mb' }))
 app.use('/api/v1', platformRouter)
 const server = await new Promise((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)) })
+// As server/index.ts: making an organisation can block for over 5 s on a slow computer, and Node would close the idle connection.
+server.keepAliveTimeout = 95_000
 const base = `http://127.0.0.1:${server.address().port}/api/v1`
 const tokens = new Map()
 const login = async (u, password = PASSWORD) => {

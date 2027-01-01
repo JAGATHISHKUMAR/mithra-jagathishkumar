@@ -1,0 +1,36 @@
+# Every push and pull request: types, lint, unit tests and a production build.
+# No secrets are needed: the server tests run on an in-memory database and the build
+# never takes a Mappls key (vite.config.ts refuses one).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Server types
+        run: npx tsc -p tsconfig.server.json --noEmit
+      - name: Lint
+        run: npx oxlint src server
+      - name: Unit and API tests
+        run: npm test
+      - name: Build (types + bundle)
+        run: npm run build

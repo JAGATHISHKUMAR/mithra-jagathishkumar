@@ -14,7 +14,7 @@ import { Page, PageTitle, PlatformErrorNotice } from '../records/PlatformNotice'
 import { papi } from '../../services/platform/api'
 import type { Claim, ClaimList, Incentives } from '../../services/people/peopleApi'
 import { CLAIM_KIND_LABEL, rupees } from '../../../shared/people'
-import { ClaimFlags, ClaimStatusBadge, Receipt } from './ClaimParts'
+import { AmountDialog, ClaimAdjusted, ClaimAmount, ClaimFlags, ClaimStatusBadge, Receipt } from './ClaimParts'
 import { claimDetail, shortDate, whenAt } from './format'
 import { MonthPicker, StatementBadge, StatementLines } from './IncentiveParts'
 import { QuestionsPanel } from './IncentiveExtras'
@@ -32,7 +32,8 @@ export function TeamClaimsPage() {
   const [data, setData] = useState<ClaimList | null>(null)
   const [error, setError] = useState<unknown>(null)
   const [picked, setPicked] = useState<Set<string>>(new Set())
-  const [dialog, setDialog] = useState<'reject' | 'pay' | null>(null)
+  const [dialog, setDialog] = useState<'reject' | 'pay' | 'approve' | null>(null)
+  const [amountFor, setAmountFor] = useState<Claim | null>(null)
   const [busy, setBusy] = useState(false)
   const toast = useToast()
 
@@ -73,6 +74,9 @@ export function TeamClaimsPage() {
     }
   }
 
+  const approve = (note?: string) =>
+    void act('/people/claims/decide', { ids: target.map((c) => c.id), decision: 'approve', note }, (r) => (r.sent_to_finance ? `${target.length} approved. ${r.sent_to_finance === target.length ? 'Sent' : `${r.sent_to_finance} sent`} to finance for their approval.` : `${target.length} approved.`))
+
   return (
     <Page wide>
       <PageTitle
@@ -97,7 +101,7 @@ export function TeamClaimsPage() {
             {tab === 'waiting' && (
               <div className="flex gap-2">
                 <Button variant="secondary" disabled={!target.length || busy} onClick={() => setDialog('reject')}><X className="size-4" aria-hidden /> Reject</Button>
-                <Button disabled={!target.length || busy} onClick={() => void act('/people/claims/decide', { ids: target.map((c) => c.id), decision: 'approve' }, (r) => (r.sent_to_finance ? `${target.length} approved. ${r.sent_to_finance === target.length ? 'Sent' : `${r.sent_to_finance} sent`} to finance for their approval.` : `${target.length} approved.`))}><Check className="size-4" aria-hidden /> Approve {target.length || ''}</Button>
+                <Button disabled={!target.length || busy} onClick={() => (target.some((c) => !c.day_id && c.flags.includes('over_daily_km')) ? setDialog('approve') : approve())}><Check className="size-4" aria-hidden /> Approve {target.length || ''}</Button>
               </div>
             )}
             {tab === 'to_pay' && data.can_pay && <Button disabled={!target.length || busy} onClick={() => setDialog('pay')}><Wallet className="size-4" aria-hidden /> Mark as paid</Button>}
@@ -120,20 +124,34 @@ export function TeamClaimsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line">
-                  {shown.map((c) => <Row key={c.id} c={c} me={data.me} selectable={selectable.includes(c)} picked={picked.has(c.id)} onPick={(v) => setPicked((p) => { const n = new Set(p); if (v) n.add(c.id); else n.delete(c.id); return n })} />)}
+                  {shown.map((c) => <Row key={c.id} c={c} me={data.me} selectable={selectable.includes(c)} onAmount={tab === 'waiting' && c.can_decide ? () => setAmountFor(c) : undefined} picked={picked.has(c.id)} onPick={(v) => setPicked((p) => { const n = new Set(p); if (v) n.add(c.id); else n.delete(c.id); return n })} />)}
                 </tbody>
               </table>
             </div>
           )}
         </>
       )}
+      {amountFor && (
+        <AmountDialog
+          key={amountFor.id}
+          claim={amountFor}
+          onClose={() => setAmountFor(null)}
+          onDone={(r, amount) => {
+            setAmountFor(null)
+            setPicked(new Set())
+            toast.show(`${rupees(amount)} approved.${r.sent_to_finance ? ' Sent to finance for their approval.' : ''}`)
+            void load()
+          }}
+        />
+      )}
+      <ReasonDialog open={dialog === 'approve'} title="Why approve this distance?" label="Reason" hint="A typed distance above the daily limit needs a reason. It is kept with the claim." busy={busy} action="Approve" onClose={() => setDialog(null)} onDone={(note) => approve(note)} />
       <ReasonDialog open={dialog === 'reject'} title={`Reject ${target.length} ${target.length === 1 ? 'claim' : 'claims'}?`} label="Reason" hint="The person sees this and can fix the claim and send it again." busy={busy} action="Reject" onClose={() => setDialog(null)} onDone={(note) => void act('/people/claims/decide', { ids: target.map((c) => c.id), decision: 'reject', note }, `${target.length} rejected.`)} />
       <ReasonDialog open={dialog === 'pay'} title={`Mark ${rupees(sum(target))} as paid?`} label="Payment reference" hint="The bank or payroll reference, e.g. NEFT UTR. Everyone paid sees it." busy={busy} action="Mark as paid" onClose={() => setDialog(null)} onDone={(ref) => void act('/people/claims/pay', { ids: target.map((c) => c.id), payment_ref: ref }, `${target.length} marked as paid.`)} />
     </Page>
   )
 }
 
-function Row({ c, me, selectable, picked, onPick }: { c: Claim; me: string; selectable: boolean; picked: boolean; onPick: (v: boolean) => void }) {
+function Row({ c, me, selectable, picked, onPick, onAmount }: { c: Claim; me: string; selectable: boolean; picked: boolean; onAmount?: () => void; onPick: (v: boolean) => void }) {
   return (
     <tr className={picked ? 'bg-brand-50' : ''}>
       <td className="px-3 py-2 align-top">{selectable && <input type="checkbox" aria-label={`Choose ${c.user.name}'s ${CLAIM_KIND_LABEL[c.kind]} claim`} checked={picked} onChange={(e) => onPick(e.target.checked)} className="mt-0.5 size-4 accent-brand-600" />}</td>
@@ -143,6 +161,7 @@ function Row({ c, me, selectable, picked, onPick }: { c: Claim; me: string; sele
         <p className="flex flex-wrap items-center gap-2"><span className="font-medium">{CLAIM_KIND_LABEL[c.kind]}</span><span className="text-ink-500">{shortDate(c.date)}</span><ClaimStatusBadge status={c.status} /></p>
         {claimDetail(c) && <p className="text-ink-700">{claimDetail(c)}{c.day_id && <> · <Link to={`/team/days/${c.day_id}`} className="font-medium text-brand-700 hover:underline">Route</Link></>}</p>}
         {c.note && <p className="text-ink-500">{c.note}</p>}
+        <ClaimAdjusted claim={c} />
         {c.manager_approved && <p className="text-xs text-ink-500">Manager approved by {c.manager_approved.by} · {whenAt(c.manager_approved.at)}</p>}
         {!c.can_decide && (c.waiting_for === 'manager' || c.waiting_for === 'finance') && c.user.id !== me && <p className="text-xs font-medium text-amber-800">Waiting for {c.waiting_for === 'manager' ? 'their reporting manager' : 'finance'}</p>}
         {c.decided && <p className="text-xs text-ink-500">{c.status === 'rejected' ? 'Rejected' : 'Approved'} by {c.decided.by} · {whenAt(c.decided.at)}{c.decided.note ? `: ${c.decided.note}` : ''}</p>}
@@ -150,7 +169,10 @@ function Row({ c, me, selectable, picked, onPick }: { c: Claim; me: string; sele
         <ClaimFlags claim={c} />
       </td>
       <td className="hidden px-3 py-2 align-top md:table-cell">{c.receipt ? <Receipt id={c.receipt} /> : <span className="text-xs text-ink-500">None</span>}</td>
-      <td className="px-3 py-2 text-right align-top font-semibold tabular-nums">{rupees(c.amount)}</td>
+      <td className="px-3 py-2 text-right align-top">
+        <ClaimAmount claim={c} />
+        {onAmount && <button type="button" onClick={onAmount} aria-label={`Change the amount of ${c.user.name}'s ${CLAIM_KIND_LABEL[c.kind]} claim`} className="ml-auto mt-1 block min-h-8 text-xs font-medium text-brand-700 hover:underline">Change amount</button>}
+      </td>
     </tr>
   )
 }

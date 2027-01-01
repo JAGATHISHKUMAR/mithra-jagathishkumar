@@ -60,7 +60,19 @@ function approved(wf: WorkflowDef, id: string, state: string): boolean {
   return !t.from.some((s) => ahead.has(s))
 }
 
+/** Money taken from a customer: an amount and how it was paid. */
+export const isCashRecord = (data: RecordData) => Number(data.mw__amount) > 0 && !isBlank(data.mw__mode)
+/** What says how much was taken, how, from whom, when and by whom. */
+export const CASH_FIELDS = ['mw__amount', 'mw__mode', 'mw__outcome', 'mw__borrower', 'mw__visit_date', 'mw__officer']
+
+/** What can no longer change: the workflow's rules, and for a field officer a saved cash record (a manager corrects it). */
 export function settledFields(snap: Snapshot, object: string, r: { id: string; data: RecordData }): Settled {
+  const held = settledByWorkflow(snap, object, r)
+  if (currentActor().role !== 'field_officer' || !isCashRecord(r.data)) return held
+  return { fields: new Set([...held.fields, ...CASH_FIELDS]), state: held.state || 'a cash record' }
+}
+
+function settledByWorkflow(snap: Snapshot, object: string, r: { id: string; data: RecordData }): Settled {
   const a = currentActor()
   if (a.role === 'system' || a.role === 'org_admin' || a.role === 'super_admin' || a.id.startsWith('key:')) return OPEN
   const wf = workflowOf(snap, object)

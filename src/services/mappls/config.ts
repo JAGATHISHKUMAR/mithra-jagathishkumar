@@ -1,9 +1,11 @@
+import { API_BASE } from '../apiBase'
 import { getSession } from '../auth/session'
 
-const productionProxy = 'https://mithra-mapplworld.vercel.app/api/mappls'
-// The web app (dev and preview) goes through the MITHRA server, which meters each call per customer. The Android
-// build has no same-origin server, so it uses the hosted proxy (not metered) unless VITE_MAPPLS_PROXY_BASE is set.
-const defaultProxy = import.meta.env.MODE === 'android' ? productionProxy : '/api/mappls'
+// The MITHRA server passes map calls on, meters them per customer and holds the keys. The web app is served by it;
+// the Android app reaches it at VITE_API_BASE, like everything else. Only an app build with no server set uses the
+// hosted proxy (not metered).
+const hostedProxy = 'https://mithra-mapplworld.vercel.app/api/mappls'
+const defaultProxy = import.meta.env.MODE === 'android' ? (API_BASE ? `${API_BASE}/api/mappls` : hostedProxy) : '/api/mappls'
 
 /** The browser talks only to our proxy; this placeholder is replaced server-side. */
 export const MAPPLS_PROXY_KEY = 'browser-proxy'

@@ -285,7 +285,7 @@ function LookupInput({ field, value, onChange, id, invalid, describedBy, readOnl
               <li key={r.id} role="option" aria-selected={false}>
                 <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => { onChange(r.id); setSelectedName(name); setQ(''); setOpen(false) }} className="w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-canvas">
                   <span className="font-medium">{name}</span>
-                  <span className="ml-2 text-xs text-ink-500">{r.id.slice(0, 10)}…</span>
+                  {(r.data.mw__code ?? r.data.mw__phone) ? <span className="ml-2 text-xs text-ink-500">{String(r.data.mw__code ?? r.data.mw__phone)}</span> : null}
                 </button>
               </li>
             )

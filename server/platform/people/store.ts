@@ -128,10 +128,17 @@ export const claims = {
       .run(c.date, c.kind, c.amount, c.note, c.receipt, c.km, c.vehicle, c.rate, c.at, tenantId(), id),
   remove: (id: string) => db().prepare('DELETE FROM expense_claim WHERE tenant_id = ? AND claim_id = ?').run(tenantId(), id),
   removeDayDrafts: (dayId: string) => db().prepare("DELETE FROM expense_claim WHERE tenant_id = ? AND day_id = ? AND status = 'draft' AND kind IN ('travel', 'daily_allowance')").run(tenantId(), dayId),
+  /** Another claim of the same person, day, kind and amount that has already been sent. */
+  twinSent: (c: { claim_id: string; user_id: string; work_date: string; kind: string; amount: number }) =>
+    !!db().prepare("SELECT 1 FROM expense_claim WHERE tenant_id = ? AND user_id = ? AND work_date = ? AND kind = ? AND amount = ? AND claim_id <> ? AND status IN ('submitted', 'manager_approved', 'approved', 'paid') LIMIT 1").get(tenantId(), c.user_id, c.work_date, c.kind, c.amount, c.claim_id),
+  setFlags: (id: string, flags: string) => db().prepare('UPDATE expense_claim SET flags = ? WHERE tenant_id = ? AND claim_id = ?').run(flags, tenantId(), id),
   submit: (id: string, at: string) =>
     db().prepare("UPDATE expense_claim SET status = 'submitted', submitted_at = ?, manager_by = NULL, manager_at = NULL, decided_by = NULL, decided_at = NULL, decision_note = NULL, updated_at = ? WHERE tenant_id = ? AND claim_id = ?").run(at, at, tenantId(), id),
   decide: (id: string, status: 'approved' | 'rejected', by: string, note: string | null, at: string) =>
     db().prepare('UPDATE expense_claim SET status = ?, decided_by = ?, decided_at = ?, decision_note = ?, updated_at = ? WHERE tenant_id = ? AND claim_id = ?').run(status, by, at, note, at, tenantId(), id),
+  /** An approver sets another amount. `claimed` is what the person asked for; null when the amount is that again. */
+  adjust: (id: string, a: { amount: number; claimed: number | null; by: string | null; note: string | null; at: string }) =>
+    db().prepare('UPDATE expense_claim SET amount = ?, claimed_amount = ?, adjusted_by = ?, adjusted_at = ?, adjust_note = ?, updated_at = ? WHERE tenant_id = ? AND claim_id = ?').run(a.amount, a.claimed, a.by, a.by && a.at, a.note, a.at, tenantId(), id),
   /** The reporting manager's approval, when finance approves after it. */
   managerApprove: (id: string, by: string, note: string | null, at: string) =>
     db().prepare("UPDATE expense_claim SET status = 'manager_approved', manager_by = ?, manager_at = ?, decision_note = ?, updated_at = ? WHERE tenant_id = ? AND claim_id = ? AND status = 'submitted'").run(by, at, note, at, tenantId(), id),

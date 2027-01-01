@@ -1,3 +1,5 @@
+import { fieldsOf } from '../../../shared/metadata.ts'
+import { describeWel } from './conditions'
 import { ArrowDown, ArrowUp, Plus, Trash2, Zap } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
 import { papi } from '../../services/platform/api'
@@ -52,7 +54,7 @@ export function AutomationsTab({ snap, object }: { snap: Snapshot | null; object
             <Row
               key={w.key}
               w={w}
-              detail={<>{triggerText(w.def, wf)}{w.def.condition ? <> · if <code>{w.def.condition}</code></> : null} → {w.def.actions.map((a) => AUTOMATION_ACTIONS[a.type].toLowerCase()).join(', then ')}</>}
+              detail={<>{triggerText(w.def, wf)}{w.def.condition ? <> · if {describeWel(w.def.condition, snap ? fieldsOf(snap, object.api_name) : []) ?? 'its condition is met'}</> : null} → {w.def.actions.map((a) => AUTOMATION_ACTIONS[a.type].toLowerCase()).join(', then ')}</>}
               onEdit={() => setEditing(w.def)}
               onDelete={() => void draft.stageDeletion('automation', w.key)}
             />

@@ -170,9 +170,11 @@ test('7. the calls the screens really make (views, sorts, searches, customers, w
     const best = Math.min(...times.slice(1))
     if (best > limit * sc) slow.push(`${what}: ${Math.round(best)} ms (most ${Math.round(limit * sc)})`)
   }
-  assert.deepEqual(slow, [])
+  // Both are reported, so a slow call never hides what the memory did.
   const grown = (rssMb(s.pid) ?? 0) - (before ?? 0)
-  assert.ok(grown < 200, `memory grew by ${grown} MB over ${calls.length * 6} calls (reading every record each time added about 500 MB)`)
+  console.log(`memory grew by ${grown} MB over ${calls.length * 6} calls`)
+  if (!(grown < 200)) slow.push(`memory grew by ${grown} MB over ${calls.length * 6} calls (reading every record each time added about 500 MB)`)
+  assert.deepEqual(slow, [])
 })
 
 test('8. the team incentive statements are worked out in one pass, not one per person', async () => {

@@ -21,6 +21,11 @@ allprojects {
     repositories {
         google()
         mavenCentral()
+        // Mappls InTouch SDK. Only Mappls' own packages are looked up here.
+        maven {
+            url = 'https://maven.mappls.com/repository/mappls/'
+            content { includeGroupByRegex 'com\\.mappls.*' }
+        }
     }
 }
 

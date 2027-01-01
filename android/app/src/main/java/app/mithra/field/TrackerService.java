@@ -23,8 +23,10 @@ import androidx.annotation.NonNull;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.ServiceCompat;
 import androidx.core.content.ContextCompat;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -41,6 +43,7 @@ import org.json.JSONObject;
  * - Positions wait in a file on the phone until the server accepts them, so nothing is lost without signal.
  * - When the server says the day has ended (HTTP 409), the service stops by itself.
  * - It keeps nothing after the day: the waiting file is removed when the service stops for good.
+ * - For organisations that use Mappls InTouch, it also starts and stops {@link Intouch} with the day.
  */
 public class TrackerService extends Service {
 
@@ -57,6 +60,7 @@ public class TrackerService extends Service {
     private HandlerThread worker;
     private Handler handler;
     private Location last;
+    private int loops = 0;
     private final Object lock = new Object();
 
     private final LocationListener listener = new LocationListener() {
@@ -133,6 +137,7 @@ public class TrackerService extends Service {
         } catch (SecurityException | IllegalArgumentException e) {
             // No permission or no provider: the app shows that location is not allowed.
         }
+        handler.post(this::syncIntouch);
         handler.postDelayed(this::sendLoop, interval);
     }
 
@@ -162,6 +167,8 @@ public class TrackerService extends Service {
     private void sendLoop() {
         if (!running) return;
         send();
+        // Every few minutes: try InTouch again if it could not start, and stop it if the organisation left it.
+        if (++loops % 10 == 0) syncIntouch();
         long interval = Math.max(10_000L, prefs(this).getLong("intervalMs", 30_000L));
         if (handler != null) handler.postDelayed(this::sendLoop, interval);
     }
@@ -215,6 +222,39 @@ public class TrackerService extends Service {
         }
     }
 
+    /**
+     * Ask the MITHRA server whether this day is also shared with Mappls InTouch, and with which credentials. The
+     * service asks by itself, so that they never pass through the web page (Capacitor logs plugin calls).
+     */
+    private void syncIntouch() {
+        SharedPreferences p = prefs(this);
+        String base = p.getString("apiBase", "");
+        String token = p.getString("token", "");
+        String day = p.getString("dayId", null);
+        if (day == null || base == null || !base.startsWith("http") || token == null || token.isEmpty()) return;
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(base + "/api/v1/people/day/intouch").openConnection();
+            c.setConnectTimeout(15_000);
+            c.setReadTimeout(20_000);
+            c.setUseCaches(false);
+            c.setRequestProperty("Authorization", "Bearer " + token);
+            if (c.getResponseCode() != 200) return;
+            ByteArrayOutputStream body = new ByteArrayOutputStream();
+            try (InputStream in = c.getInputStream()) {
+                byte[] part = new byte[2048];
+                for (int n; (n = in.read(part)) > 0; ) body.write(part, 0, n);
+            }
+            JSONObject r = new JSONObject(new String(body.toByteArray(), StandardCharsets.UTF_8));
+            if (r.optBoolean("enabled")) Intouch.start(this, day, r.getString("client_id"), r.getString("client_secret"), r.getString("device"));
+            else Intouch.stop();
+        } catch (Exception e) {
+            // No signal, or a server without InTouch: MITHRA's own recording carries on, and this is tried again later.
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
     private float batteryLevel() {
         BatteryManager bm = (BatteryManager) getSystemService(Context.BATTERY_SERVICE);
         int pct = bm == null ? -1 : bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
@@ -252,6 +292,7 @@ public class TrackerService extends Service {
     /** End of the day: forget the day and stop. */
     static void finish(Context c) {
         prefs(c).edit().remove("dayId").remove("token").apply();
+        Intouch.stop();
         c.stopService(new Intent(c, TrackerService.class));
     }
 

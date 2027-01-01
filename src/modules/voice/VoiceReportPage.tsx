@@ -1,4 +1,4 @@
-import { Bot, FileText, Keyboard, Loader2, Mic, Sparkles, Square } from 'lucide-react'
+import { Bot, FileText, Keyboard, Loader2, MessagesSquare, Mic, Sparkles, Square } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { Button } from '../../components/ui/Button'
@@ -10,6 +10,8 @@ import { extractVisitReport, getAiStatus, type AiStatus } from '../../services/a
 import { EMPTY_DRAFT, type CustomerOption, type Extraction } from '../../services/ai/visitReport'
 import { SPEECH_LANGUAGES, useSpeechRecognition } from '../../services/voice/useSpeechRecognition'
 import { useTasks } from '../tasks/useTasks'
+import type { GuidedLang } from '../../services/voice/lexicon'
+import { GuidedReport } from './GuidedReport'
 import { ReportReview } from './ReportReview'
 
 const EXAMPLES: Record<string, string> = {
@@ -26,6 +28,7 @@ export function VoiceReportPage() {
   const [transcript, setTranscript] = useState('')
   const [extracting, setExtracting] = useState(false)
   const [result, setResult] = useState<{ extraction: Extraction; transcript: string; manual: boolean } | null>(null)
+  const [guided, setGuided] = useState(false)
   const reviewRef = useRef<HTMLHeadingElement>(null)
 
   const officerCustomers = useMemo(() => customersForOfficer(CURRENT_OFFICER_ID), [])
@@ -79,7 +82,8 @@ export function VoiceReportPage() {
     setTranscript('')
   }
 
-  const nonEnglish = lang !== 'en-IN' && ai?.state !== 'ready'
+  const nonEnglish = lang !== 'en-IN' && ai?.state !== 'ready' && !ai?.speech
+  const canAsk = !!selectedId
 
   return (
     <div className="page-left max-w-3xl space-y-4 p-4 lg:p-8">
@@ -100,7 +104,7 @@ export function VoiceReportPage() {
             <select
               value={selectedId ?? ''}
               onChange={(e) => setSelected(e.target.value)}
-              disabled={!!result}
+              disabled={!!result || guided}
               className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2"
             >
               <option value="">Say the name in the report</option>
@@ -113,13 +117,30 @@ export function VoiceReportPage() {
           </label>
           <label className="block text-sm">
             <span className="font-medium text-ink-900">Speech language</span>
-            <select value={lang} onChange={(e) => setLang(e.target.value)} disabled={speech.listening || !!result} className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2">
+            <select value={lang} onChange={(e) => setLang(e.target.value)} disabled={speech.listening || !!result || guided} className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2">
               {SPEECH_LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
             </select>
           </label>
         </div>
 
-        {speech.supported ? (
+        {!result && !guided && (
+          <div className="flex flex-wrap items-center gap-3 rounded-lg bg-brand-50 p-3">
+            <Button
+              onClick={() => {
+                if (speech.listening) speech.stop()
+                setGuided(true)
+              }}
+              disabled={!canAsk}
+            >
+              <MessagesSquare className="size-4" aria-hidden /> Ask me the questions
+            </Button>
+            <p className="min-w-0 flex-1 text-sm text-ink-700">
+              {canAsk ? 'MITHRA asks one question at a time, in the speech language, and listens.' : 'Choose the customer above first.'}
+            </p>
+          </div>
+        )}
+
+        {guided ? null : speech.supported ? (
           <div className="flex flex-wrap items-center gap-3">
             {speech.listening ? (
               <Button onClick={speech.stop} className="bg-status-overdue hover:bg-status-overdue-hover" disabled={!!result}>
@@ -134,7 +155,7 @@ export function VoiceReportPage() {
               {speech.listening ? (
                 <span className="inline-flex items-center gap-2 text-status-overdue"><span className="size-2 animate-pulse rounded-full bg-status-overdue" aria-hidden /> Listening… speak naturally, then press Stop.</span>
               ) : (
-                'Speech is transcribed by your browser’s speech service.'
+                ai?.speech ? 'Your recording is sent to Sarvam AI to be written down and read.' : 'Speech is transcribed by your browser’s speech service.'
               )}
             </p>
           </div>
@@ -145,13 +166,13 @@ export function VoiceReportPage() {
           </p>
         )}
         {speech.error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{speech.error}</p>}
-        {nonEnglish && (
+        {nonEnglish && !guided && (
           <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-            Rule-based extraction only understands English. Tamil or Hindi reports are transcribed, but you will need to fill in the fields yourself unless an AI provider is configured.
+            Free speech is read in English only. For other languages, use “Ask me the questions”: those answers fill in the fields.
           </p>
         )}
 
-        <label className="block text-sm">
+        {!guided && <label className="block text-sm">
           <span className="font-medium text-ink-900">Report</span>
           <textarea
             value={speech.interim ? `${transcript}${transcript ? ' ' : ''}${speech.interim}` : transcript}
@@ -161,9 +182,9 @@ export function VoiceReportPage() {
             placeholder="For example: Visited Lakshmi Devi. She paid 1000 rupees and will pay the balance on Friday."
             className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 text-base leading-relaxed read-only:bg-canvas"
           />
-        </label>
+        </label>}
 
-        {!result && (
+        {!result && !guided && (
           <div className="flex flex-wrap items-center gap-2">
             <Button onClick={extract} disabled={!transcript.trim() || extracting || speech.listening}>
               {extracting ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Sparkles className="size-4" aria-hidden />}
@@ -178,6 +199,19 @@ export function VoiceReportPage() {
           </div>
         )}
       </Card>
+
+      {guided && selectedId && (
+        <GuidedReport
+          lang={lang as GuidedLang}
+          customerId={selectedId}
+          onCancel={() => setGuided(false)}
+          onDone={(extraction, said) => {
+            setGuided(false)
+            setTranscript(said)
+            setResult({ extraction, transcript: said, manual: false })
+          }}
+        />
+      )}
 
       {result && (
         <ReportReview
@@ -196,6 +230,12 @@ export function VoiceReportPage() {
 
 function AiBadge({ status }: { status: AiStatus | null }) {
   if (!status) return <p className="text-xs text-ink-500">Checking the AI service…</p>
+  if (status.speech)
+    return (
+      <p className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700">
+        <Bot className="size-3.5" aria-hidden /> Indian languages by {status.speech.provider} ({status.speech.model})
+      </p>
+    )
   if (status.state === 'ready')
     return (
       <p className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700">

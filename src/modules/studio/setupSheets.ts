@@ -71,7 +71,11 @@ export function suggestMapping(headers: string[], targets: Target[]): string[] {
 
 /** A CSV file of the given headers and rows, with quotes where needed. */
 export function toCsv(rows: string[][]): string {
-  const q = (c: string) => (/[",\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)
+  const q = (v: string) => {
+    // A spreadsheet runs a cell that starts like a formula; a leading quote mark keeps it as text. Numbers and phones stay.
+    const c = /^[=+\-@\t\r]/.test(v) && !/^[+-]?[\d\s.,]+$/.test(v) ? `'${v}` : v
+    return /[",\n\r]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c
+  }
   return `\uFEFF${rows.map((r) => r.map(q).join(',')).join('\r\n')}\r\n`
 }
 

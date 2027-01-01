@@ -12,7 +12,7 @@ import { Page, PageTitle, PlatformErrorNotice } from '../records/PlatformNotice'
 import { papi } from '../../services/platform/api'
 import type { Claim, ClaimList } from '../../services/people/peopleApi'
 import { CLAIM_KIND_LABEL, rupees } from '../../../shared/people'
-import { ClaimDialog, ClaimFlags, ClaimStatusBadge, Receipt } from './ClaimParts'
+import { ClaimAdjusted, ClaimAmount, ClaimDialog, ClaimFlags, ClaimStatusBadge, Receipt } from './ClaimParts'
 import { claimDetail, shortDate, whenAt } from './format'
 
 type Tab = 'draft' | 'sent' | 'paid'
@@ -132,13 +132,14 @@ export function ClaimsPage() {
                       {claimDetail(c) && <p className="text-sm text-ink-700">{claimDetail(c)}</p>}
                       {c.note && <p className="text-sm text-ink-500">{c.note}</p>}
                       {c.status === 'rejected' && c.decided && <p className="mt-1 text-sm text-red-700">Rejected by {c.decided.by}: {c.decided.note}</p>}
+                      <ClaimAdjusted claim={c} />
                       {c.status === 'approved' && c.decided && <p className="mt-1 text-xs text-ink-500">Approved by {c.decided.by} · {whenAt(c.decided.at)}</p>}
                       {c.paid && <p className="mt-1 text-xs text-ink-500">Paid {whenAt(c.paid.at)}{c.paid.ref ? ` · ref. ${c.paid.ref}` : ''}</p>}
                       {editable && c.problems.map((p) => <p key={p} className="mt-1 text-sm font-medium text-amber-800">{p}</p>)}
                       <ClaimFlags claim={c} />
                     </div>
                     {c.receipt && <Receipt id={c.receipt} />}
-                    <p className="shrink-0 text-right font-semibold tabular-nums">{rupees(c.amount)}</p>
+                    <p className="shrink-0 text-right"><ClaimAmount claim={c} /></p>
                     {editable && (
                       <Menu
                         label={`More for the ${CLAIM_KIND_LABEL[c.kind]} claim of ${shortDate(c.date)}`}

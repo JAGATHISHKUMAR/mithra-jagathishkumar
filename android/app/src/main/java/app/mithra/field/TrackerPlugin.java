@@ -28,6 +28,12 @@ import org.json.JSONArray;
 )
 public class TrackerPlugin extends Plugin {
 
+    /** The InTouch SDK remembers that it was on: with no day open, make sure it is off. */
+    @Override
+    public void load() {
+        if (TrackerService.prefs(getContext()).getString("dayId", null) == null) Intouch.stop();
+    }
+
     @PluginMethod
     public void start(PluginCall call) {
         String dayId = call.getString("dayId");
@@ -136,6 +142,7 @@ public class TrackerPlugin extends Plugin {
         s.put("lastFixAt", TrackerService.lastFixAt == 0 ? null : TrackerService.lastFixAt);
         s.put("dayId", TrackerService.prefs(getContext()).getString("dayId", null));
         s.put("permission", permission);
+        s.put("intouch", Intouch.state);
         return s;
     }
 }

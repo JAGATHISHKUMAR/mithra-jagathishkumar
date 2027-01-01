@@ -7,7 +7,7 @@ import { fieldOf, fieldsOf, TEAM_OBJECT, workflowOf, type Snapshot, type WorkDef
 import { recordName, type GeoValue, type RecordData } from '../../shared/records.ts'
 import { compileWel, evaluateWel } from '../../shared/wel.ts'
 import { currentActor, platformDb, tenantId } from './db.ts'
-import { namesOfIds, readSlim, todayIst } from './data.ts'
+import { eachSlim, namesOfIds, todayIst, type SlimRecord } from './data.ts'
 import { conjuncts, welToSql, type SqlPart } from './welSql.ts'
 import { latestSnapshot, PlatformError } from './registry.ts'
 
@@ -35,6 +35,7 @@ export type WorkItem = {
 
 export type WorkScope = 'me' | 'team'
 
+const order = new Intl.Collator()
 const IST_MS = 5.5 * 3_600_000
 const istParts = (iso: string) => {
   const d = new Date(Date.parse(iso) + IST_MS).toISOString()
@@ -134,10 +135,16 @@ export function listWork(scope: WorkScope): { items: WorkItem[]; today: string; 
   if (scope === 'me' && !personId)
     return { items: [], today, person: null, objects: meta.map((m) => ({ object: m.object, noun: m.work.noun, label: snap.objects[m.object].plural_label })) }
 
-  const cache = new Map<string, { object: string; data: RecordData } | null>()
-  const fetch = (id: string) => {
-    if (!cache.has(id)) cache.set(id, rawRecord(id))
-    return cache.get(id)!
+  // Where the customer or site of a job is: that one field, not the whole record of every customer on the list.
+  const places = new Map<string, unknown>()
+  const readField = platformDb().prepare('SELECT data -> ? AS v FROM rec WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL')
+  const fieldOfRecord = (id: string, field: string): unknown => {
+    const key = `${id}|${field}`
+    if (!places.has(key)) {
+      const r = readField.get(`$.${field}`, tenantId(), id) as { v: string | null } | undefined
+      places.set(key, r?.v ? JSON.parse(r.v) : null)
+    }
+    return places.get(key)
   }
   const items: WorkItem[] = []
   for (const { object, work } of meta) {
@@ -149,14 +156,22 @@ export function listWork(scope: WorkScope): { items: WorkItem[]; today: string; 
     const query = scope === 'me' ? { where: `${work.assignee_field}:${personId}` } : {}
     const subjectLookups = (work.subject_fields ?? []).filter((api) => fieldOf(snap, object, api)?.datatype === 'lookup')
     const stays = staysOnList(snap, object, work, today)
-    const read = readSlim(object, [...reader.fields, work.assignee_field, def.name_field, ...work.location_fields.map((p) => p.split('.')[0]), ...(work.subject_fields ?? [])].filter((f): f is string => !!f), query, stays ? [` AND ${stays.sql}`, stays.args] : ['', []])
-    const kept = read.flatMap((r) => {
+    const read = eachSlim(object, [...reader.fields, work.assignee_field, def.name_field, ...work.location_fields.map((p) => p.split('.')[0]), ...(work.subject_fields ?? [])].filter((f): f is string => !!f), query, stays ? [` AND ${stays.sql}`, stays.args] : ['', []])
+    const kept: { r: SlimRecord; done: boolean; due: string | null; dueTime: string | null }[] = []
+    const named = new Set<string>()
+    const nameFields = [work.assignee_field, ...subjectLookups]
+    for (const r of read) {
       const done = reader.done(r, today)
       const { date: due, time: dueTime } = reader.due(r.data)
       // Finished work stays on the list only on the day it was finished (or was due), so Today can show progress.
-      return done && due !== today && istParts(r.updated_at).date !== today ? [] : [{ r, done, due, dueTime }]
-    })
-    const names = namesOfIds(snap, kept.flatMap(({ r }) => [work.assignee_field, ...subjectLookups].map((f) => r.data[f]).filter((v): v is string => typeof v === 'string')))
+      if (done && due !== today && istParts(r.updated_at).date !== today) continue
+      kept.push({ r, done, due, dueTime })
+      for (const f of nameFields) {
+        const v = r.data[f]
+        if (typeof v === 'string') named.add(v)
+      }
+    }
+    const names = namesOfIds(snap, named)
     for (const { r, done, due, dueTime } of kept) {
       const d = r.data
       const stateDef = reader.stateOf(d)
@@ -165,7 +180,7 @@ export function listWork(scope: WorkScope): { items: WorkItem[]; today: string; 
       for (const path of work.location_fields) {
         const [first, second] = path.split('.')
         let v: unknown = d[first]
-        if (second) v = typeof v === 'string' ? fetch(v)?.data[second] : null
+        if (second) v = typeof v === 'string' ? fieldOfRecord(v, second) : null
         if (isGeo(v)) {
           location = { lat: v.lat, lng: v.lng, from: path }
           break
@@ -200,9 +215,10 @@ export function listWork(scope: WorkScope): { items: WorkItem[]; today: string; 
   }
   // Overdue first, then by due date and time; undated work last; finished work at the end.
   const key = (w: WorkItem) => `${w.done ? 1 : 0}${w.overdue ? 0 : 1}${w.due ?? '9999-99-99'}${w.due_time ?? '99:99'}`
-  items.sort((a, b) => key(a).localeCompare(key(b)))
+  // Each key is made once: made again in every comparison, sorting a big team's work was most of the memory this used.
+  const inOrder = items.map((item) => ({ item, key: key(item) })).sort((a, b) => order.compare(a.key, b.key)).map((x) => x.item)
   return {
-    items,
+    items: inOrder,
     today,
     person: person && personId ? { id: personId, name: recordName(snap, TEAM_OBJECT, { id: personId, data: person.data }) } : null,
     objects: meta.map((m) => ({ object: m.object, noun: m.work.noun, label: snap.objects[m.object].plural_label })),

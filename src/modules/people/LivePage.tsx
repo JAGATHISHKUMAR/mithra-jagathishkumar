@@ -13,6 +13,7 @@ import { papi } from '../../services/platform/api'
 import { useRoleLabels } from '../../services/platform/roleLabels'
 import type { DayView, Live, LivePerson, Person } from '../../services/people/peopleApi'
 import { istTime } from '../../../shared/people'
+import { toCsv } from '../studio/setupSheets'
 
 const BENGALURU = { lat: 12.9716, lng: 77.5946 }
 const STATUS: Record<LivePerson['status'], { label: string; colour: string; cls: string }> = {
@@ -182,16 +183,15 @@ export function AttendancePage() {
   const rows = useMemo(() => data?.rows ?? [], [data])
   const present = rows.filter((r) => r.day)
   const csv = useMemo(() => {
-    const esc = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v)
-    const lines = [['Date', 'Name', 'Role', 'Status', 'Start', 'End', 'Hours', 'Km', 'Km basis', 'Ended automatically'].join(',')]
+    const lines = [['Date', 'Name', 'Role', 'Status', 'Start', 'End', 'Hours', 'Km', 'Km basis', 'Ended automatically']]
     for (const r of rows) {
       const d = r.day
-      lines.push([date, r.user.name, roles[r.user.role], d ? (d.on_duty ? 'On duty' : 'Present') : 'Absent', d ? istTime(d.started_at) : '', d?.ended_at ? istTime(d.ended_at) : '', d ? String(Math.round((d.duty_ms / 3_600_000) * 100) / 100) : '', d ? String(d.km) : '', d ? d.km_basis : '', d?.ended_how === 'auto' ? 'yes' : ''].map(esc).join(','))
+      lines.push([date, r.user.name, roles[r.user.role], d ? (d.on_duty ? 'On duty' : 'Present') : 'Absent', d ? istTime(d.started_at) : '', d?.ended_at ? istTime(d.ended_at) : '', d ? String(Math.round((d.duty_ms / 3_600_000) * 100) / 100) : '', d ? String(d.km) : '', d ? d.km_basis : '', d?.ended_how === 'auto' ? 'yes' : ''])
     }
-    return lines.join('\n')
+    return toCsv(lines)
   }, [rows, date, roles])
   const download = () => {
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
     const a = Object.assign(document.createElement('a'), { href: url, download: `attendance-${date}.csv` })
     a.click()
     URL.revokeObjectURL(url)

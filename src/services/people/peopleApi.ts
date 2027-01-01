@@ -44,7 +44,10 @@ export type Claim = {
   user: { id: string; name: string }
   date: string
   kind: ClaimKind
+  /** What is approved and paid. */
   amount: number
+  /** Set once an approver changed the amount: what the person claimed, who changed it and why. */
+  adjusted: { claimed: number; by: string; at: string | null; note: string | null } | null
   km: number | null
   vehicle: Vehicle | null
   rate: number | null
@@ -119,6 +122,7 @@ export const FLAG_WORDS: Record<string, string> = {
   ended_automatically: 'The day was not ended: it closed at the last position',
   started_without_location: 'The day started without a location',
   distance_stated: 'Distance typed in, not tracked',
+  possible_duplicate: 'Possible duplicate: same day, kind and amount as another claim',
 }
 
 export const ROLE_TRACKS = (role: string) => role !== 'super_admin' && role !== 'billing' && role !== 'demo'

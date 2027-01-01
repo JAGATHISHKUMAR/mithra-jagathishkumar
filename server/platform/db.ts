@@ -21,6 +21,9 @@ export function platformDb(): DatabaseSync {
   const path = resolve(process.env.PLATFORM_DB ?? 'server/data/mithra.db')
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true })
   db = new DatabaseSync(process.env.PLATFORM_DB === ':memory:' ? ':memory:' : path)
+  // SQLite keeps only 2 MB of the file in memory by default, so every look through a big record type read it from the disk again:
+  // 780 ms for 30,000 records, 150 ms with 32 MB (more gains little).
+  db.exec('PRAGMA cache_size = -32768')
   db.exec(SCHEMA)
   // Changes to databases that already hold data: numbered, run once each (server/platform/migrations.ts).
   migrate(db)

@@ -36,7 +36,8 @@ export function LocationPicker({
   const pos = useOfficerPosition(officer, true)
   const { containerRef, map, status } = useMapplsMap({ center: value?.location ?? pos.location, zoom: 15 })
   // A new pick asks for its address once; a re-render of the same pick does not overwrite the officer's edits.
-  const filledFor = useRef<string | null>(null)
+  // A location that was already saved when the form opened is not a new pick: its typed address stays as it is.
+  const filledFor = useRef<string | null>(value ? `${value.location.lat.toFixed(5)},${value.location.lng.toFixed(5)}` : null)
 
   // Tap or drag to place the pin.
   useEffect(() => {

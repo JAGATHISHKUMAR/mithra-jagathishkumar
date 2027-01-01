@@ -190,7 +190,7 @@ function ObjectList({ snap, object }: { snap: Snapshot; object: string }) {
         <CalendarView object={o} records={list.records} field={dateField} month={month} onMonth={(m) => setParam('month', m)} truncated={!!list.next_cursor} />
       ) : mode === 'board' && boardField && list.records.length > 0 ? (
         <>
-          <BoardView snap={snap} object={o} records={list.records} names={list.names} field={boardField} summary={columns} canMove={acc.edit !== 'none'} onMoved={() => setAttempt((a) => a + 1)} />
+          <BoardView snap={snap} object={o} records={list.records} names={list.names} closed={list.closed_links} field={boardField} summary={columns} canMove={acc.edit !== 'none'} onMoved={() => setAttempt((a) => a + 1)} />
           {list.next_cursor && <p className="mt-2 text-xs text-ink-500">Showing the first {list.records.length} of {list.total}. Narrow the view or search to see the rest on the board.</p>}
         </>
       ) : list.records.length === 0 ? (
@@ -229,10 +229,10 @@ function ObjectList({ snap, object }: { snap: Snapshot; object: string }) {
                       <td key={c.api_name} className="max-w-72 truncate px-4 py-2.5">
                         {i === 0 ? (
                           <Link to={`/o/${object}/${r.id}`} className="font-medium text-ink-900 hover:text-brand-700 hover:underline" onClick={(e) => e.stopPropagation()}>
-                            {c.datatype === 'text' ? String(r.data[c.api_name] ?? r.id) : <FieldValue field={c} value={r.data[c.api_name]} names={list.names} />}
+                            {c.datatype === 'text' ? String(r.data[c.api_name] ?? r.id) : <FieldValue field={c} value={r.data[c.api_name]} names={list.names} closed={list.closed_links} />}
                           </Link>
                         ) : (
-                          <FieldValue field={c} value={r.data[c.api_name]} names={list.names} />
+                          <FieldValue field={c} value={r.data[c.api_name]} names={list.names} closed={list.closed_links} />
                         )}
                       </td>
                     ))}

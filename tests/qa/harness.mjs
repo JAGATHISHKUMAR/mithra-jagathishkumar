@@ -150,6 +150,11 @@ export async function startServer({ seed = true, env = {}, clock = false, prepar
     env: cleanEnv({ PLATFORM_DB: db, API_PORT: String(port), API_HOST: '127.0.0.1', MAPPLS_PROXY_RATE_LIMIT: '100000', ...(process.env.QA_TZ ? { TZ: process.env.QA_TZ } : {}), ...env }),
     stdio: clock ? ['ignore', fd, fd, 'ipc'] : ['ignore', fd, fd],
   })
+  // A server that ends by itself is a finding: say how, since a hard crash leaves nothing in its log.
+  let stopping = false
+  child.on('exit', (code, signal) => {
+    if (!stopping) console.error(`→ The QA API ended by itself: exit code ${code}${code ? ` (0x${(code >>> 0).toString(16)})` : ''}, signal ${signal}, after ${Math.round((Date.now() - t0) / 1000)} s\n${readFileSync(logFile, 'utf8').slice(-2000)}`)
+  })
   const url = `http://127.0.0.1:${port}`
   const api = `${url}/api/v1`
   const t0 = Date.now()
@@ -161,6 +166,7 @@ export async function startServer({ seed = true, env = {}, clock = false, prepar
       /* not up yet */
     }
     if (Date.now() - t0 > 40_000) {
+      stopping = true
       child.kill()
       throw new Error(`The QA API did not start:\n${readFileSync(logFile, 'utf8')}`)
     }
@@ -193,6 +199,7 @@ export async function startServer({ seed = true, env = {}, clock = false, prepar
     alive: () => child.exitCode === null,
     async stop() {
       if (child.exitCode === null) {
+        stopping = true
         child.kill()
         await new Promise((r) => (child.exitCode !== null ? r() : child.once('close', r)))
       }

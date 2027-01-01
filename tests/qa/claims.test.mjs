@@ -242,3 +242,54 @@ test('12. incentives: approve and pay only what was earned, once, by someone all
     assert.equal(r.status, 403, `${path} as an officer → ${r.status}`)
   }
 })
+
+test('13. an approver may approve part of a claim or correct its amount, with a reason, within the pay rules', async () => {
+  const adjust = (id, amount, note, token = T.manager, over = {}) => c.post('/people/claims/decide', { ids: [id], decision: 'approve', amount, note, ...over }, { token })
+  const mine = async (id) => (await c.get('/people/claims', { token: T.fo })).json.claims.find((x) => x.id === id)
+  const sent = async (over) => { const x = await make(over); assert.equal((await submit([x.id])).status, 200); return x }
+
+  // Refused: no reason, nothing, below zero, not money, for several claims, on a rejection, by the wrong people.
+  const a = await sent({ amount: 120 })
+  const b = await sent({ amount: 60 })
+  for (const [r, why] of [
+    [await adjust(a.id, 80), 'no reason'], [await adjust(a.id, 80, '   '), 'blank reason'], [await adjust(a.id, 0, 'x'), 'zero'], [await adjust(a.id, 0.004, 'x'), 'less than a paisa'], [await adjust(a.id, -5, 'x'), 'negative'],
+    [await adjust(a.id, '80', 'x'), 'text'], [await adjust(a.id, 80, 'x', T.manager, { ids: [a.id, b.id] }), 'two claims'], [await adjust(a.id, 80, 'x', T.manager, { decision: 'reject' }), 'a rejection'],
+  ]) assert.equal(r.status, 422, `${why}: ${r.status} ${r.text.slice(0, 160)}`)
+  assert.equal((await adjust(a.id, 80, 'x', T.fo)).status, 403, 'their own claim')
+  assert.equal((await adjust(a.id, 80, 'x', T.fo2)).status, 403, 'a colleague')
+  assert.equal((await adjust(a.id, 80, 'x', T.hr)).status, 403, 'finance before the manager')
+  assert.equal((await mine(a.id)).amount, 120, 'a refused change must leave the amount')
+
+  // Part of it: finance sees, approves and pays the lower amount; the person sees both and the reason.
+  assert.equal((await adjust(a.id, 80.5, 'Only the lunch counts')).status, 200)
+  const atFinance = (await c.get('/people/claims?scope=team&status=manager_approved', { token: T.hr })).json.claims.find((x) => x.id === a.id)
+  assert.deepEqual([atFinance.amount, atFinance.adjusted.claimed, atFinance.adjusted.note, atFinance.adjusted.by], [80.5, 120, 'Only the lunch counts', U.manager.display_name ?? U.manager.name])
+  assert.equal((await decide([a.id], 'approve', T.hr)).status, 200)
+  assert.equal((await adjust(a.id, 10, 'late', T.hr)).status, 409, 'already decided')
+  assert.equal((await pay([a.id])).status, 200)
+  const paid = await mine(a.id)
+  assert.deepEqual([paid.status, paid.amount, paid.adjusted.claimed, paid.adjusted.note], ['paid', 80.5, 120, 'Only the lunch counts'])
+
+  // Finance may put the claimed amount back (with a reason), and then nothing is marked as changed.
+  assert.equal((await adjust(b.id, 40, 'Half')).status, 200)
+  assert.equal((await adjust(b.id, 60, undefined, T.hr)).status, 422)
+  assert.equal((await adjust(b.id, 60, 'Bill checked', T.hr)).status, 200)
+  assert.deepEqual([(await mine(b.id)).amount, (await mine(b.id)).adjusted, (await mine(b.id)).status], [60, null, 'approved'])
+
+  // More than claimed: yes within the limit for the kind, no above it.
+  const limit = (await c.get('/people/claims', { token: T.fo })).json.policy.limits.food
+  const up = await sent({ amount: 50 })
+  assert.equal((await adjust(up.id, limit + 1, 'Typed wrong')).status, 422, 'above the food limit')
+  assert.equal((await adjust(up.id, 90, 'Typed wrong')).status, 200)
+  assert.equal((await mine(up.id)).amount, 90)
+
+  // Rejected after a change: it goes back as it was claimed.
+  assert.equal((await decide([up.id], 'reject', T.hr, 'No bill')).status, 200)
+  const back = await mine(up.id)
+  assert.deepEqual([back.status, back.amount, back.adjusted], ['rejected', 50, null])
+
+  // The same amount needs no reason and marks nothing.
+  const same = await sent({ amount: 70 })
+  assert.equal((await adjust(same.id, 70)).status, 200)
+  assert.equal((await mine(same.id)).adjusted, null)
+})

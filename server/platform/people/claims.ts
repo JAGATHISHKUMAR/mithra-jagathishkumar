@@ -28,7 +28,12 @@ export type ClaimRow = {
   user_id: string
   work_date: string
   kind: ClaimKind
+  /** What is approved and paid. The person's own amount is in claimed_amount once an approver changed it. */
   amount: number
+  claimed_amount: number | null
+  adjusted_by: string | null
+  adjusted_at: string | null
+  adjust_note: string | null
   km: number | null
   vehicle: string | null
   rate: number | null
@@ -104,6 +109,7 @@ export function claimView(c: ClaimRow, people: Map<string, string>, policy = pay
     date: c.work_date,
     kind: c.kind,
     amount: c.amount,
+    adjusted: c.claimed_amount !== null ? { claimed: c.claimed_amount, by: people.get(c.adjusted_by ?? '') ?? 'Someone', at: c.adjusted_at, note: c.adjust_note } : null,
     km: c.km,
     vehicle: c.vehicle,
     rate: c.rate,
@@ -163,7 +169,13 @@ export const ClaimBody = z.object({
   vehicle: z.enum(VEHICLES).nullish(),
 })
 
-export function checkClaimBody(b: z.infer<typeof ClaimBody>) {
+const OLDEST_DAYS = 60
+const tooOld = (date: string) => Date.parse(todayIst()) - Date.parse(date) > OLDEST_DAYS * 86_400_000
+/** A typed distance beyond the day's limit is marked, and needs the approver's reason. */
+const longTyped = (kind: string, km: number | null | undefined, userId: string) => kind === 'travel' && km != null && km > policyFor(payPolicy(), userId).travel.max_km_per_day
+
+export function checkClaimBody(b: z.infer<typeof ClaimBody>, newDate = true) {
+  if (newDate && tooOld(b.date)) throw new PlatformError(422, 'VALIDATION_FAILED', `A claim can be for the last ${OLDEST_DAYS} days only.`, { issues: [{ code: 'INVALID', message: 'Choose a later day.', path: 'date' }] })
   if (b.date > todayIst()) throw new PlatformError(422, 'VALIDATION_FAILED', 'A claim cannot be for a day that has not happened yet.', { issues: [{ code: 'INVALID', message: 'Choose today or an earlier day.', path: 'date' }] })
   if (b.receipt) {
     if (!store.claims.receiptExists(b.receipt)) throw new PlatformError(422, 'VALIDATION_FAILED', 'The receipt photo did not upload. Take it again.')
@@ -176,6 +188,7 @@ claimsRouter.post('/claims', (req, res) => {
   const at = nowIso()
   const id = newId('clm')
   const flags = b.kind === 'travel' ? ['distance_stated'] : []
+  if (longTyped(b.kind, b.km, currentActor().id)) flags.push('over_daily_km')
   store.claims.create({ id, user: currentActor().id, date: b.date, kind: b.kind, amount: b.amount, km: b.km ?? null, vehicle: b.vehicle ?? null, rate: null, basis: b.kind === 'travel' && b.km != null ? 'stated' : null, day: null, note: b.note ?? null, receipt: b.receipt ?? null, flags, at })
   res.status(201).json({ claim: claimView(claimById(id)!, peopleNames()) })
 })
@@ -185,7 +198,7 @@ claimsRouter.patch('/claims/:id', (req, res) => {
   if (c.status !== 'draft' && c.status !== 'rejected') throw new PlatformError(409, 'CLAIM_LOCKED', 'A claim that was sent can no longer be changed.')
   const b = parse(ClaimBody.partial(), req.body)
   const merged = { date: b.date ?? c.work_date, kind: b.kind ?? c.kind, amount: b.amount ?? c.amount, note: b.note === undefined ? c.note : b.note, receipt: b.receipt === undefined ? c.receipt_file : b.receipt, km: b.km === undefined ? c.km : b.km, vehicle: (b.vehicle === undefined ? c.vehicle : b.vehicle) as Vehicle | null }
-  checkClaimBody(merged)
+  checkClaimBody(merged, merged.date !== c.work_date)
   // A travel claim from a tracked day keeps its distance: only the vehicle can change it (and the amount with it).
   let amount = merged.amount
   let km = merged.km
@@ -227,12 +240,39 @@ claimsRouter.post('/claims/submit', (req, res) => {
     }
   }
   const at = nowIso()
-  tx(() => { for (const c of claims) store.claims.submit(c.claim_id, at) })
+  tx(() => {
+    for (const c of claims) {
+      // Flagged, not refused: two bus tickets of the same price are real. Earlier ones of this batch count as sent.
+      const flags = (JSON.parse(String(c.flags || '[]')) as string[]).filter((f) => f !== 'possible_duplicate')
+      if (store.claims.twinSent(c)) flags.push('possible_duplicate')
+      if (!c.day_id && longTyped(c.kind, c.km, c.user_id) && !flags.includes('over_daily_km')) flags.push('over_daily_km')
+      store.claims.setFlags(c.claim_id, JSON.stringify(flags))
+      store.claims.submit(c.claim_id, at)
+    }
+  })
   res.json({ submitted: claims.length })
 })
 
+/**
+ * The amount an approver sets instead of the one waiting. Always one claim, always with a reason. Less than claimed
+ * is a part approval; more must still be within the account's pay rules, as if the person had claimed it.
+ */
+function checkAdjusted(claims: ClaimRow[], decision: 'approve' | 'reject', amount: number, note: string | null): number {
+  const invalid = (message: string, path: string) => new PlatformError(422, 'VALIDATION_FAILED', message, { issues: [{ code: 'INVALID', message, path }] })
+  if (decision === 'reject') throw invalid('A rejected claim has no amount to approve.', 'amount')
+  if (claims.length !== 1) throw invalid('Change the amount of one claim at a time.', 'amount')
+  const [c] = claims
+  if (amount < 0.01) throw invalid('Enter an amount above zero, or reject the claim.', 'amount')
+  if (amount !== c.amount && !note) throw invalid('Say why the amount is changed. The person sees this.', 'note')
+  if (amount > (c.claimed_amount ?? c.amount)) {
+    const problems = claimProblems({ kind: c.kind, amount, receipt: c.receipt_file, km: c.km, vehicle: c.vehicle as Vehicle | null }, policyFor(payPolicy(), c.user_id))
+    if (problems.length) throw invalid(`More than the pay rules allow. ${problems[0]}`, 'amount')
+  }
+  return amount
+}
+
 claimsRouter.post('/claims/decide', (req, res) => {
-  const b = parse(z.object({ ids: z.array(z.string().max(60)).min(1).max(200), decision: z.enum(['approve', 'reject']), note: z.string().trim().max(500).nullish() }), req.body)
+  const b = parse(z.object({ ids: z.array(z.string().max(60)).min(1).max(200), decision: z.enum(['approve', 'reject']), note: z.string().trim().max(500).nullish(), amount: z.number('Enter the amount to approve.').min(0).max(1_000_000).transform(round2).nullish() }), req.body)
   if (b.decision === 'reject' && !b.note) throw new PlatformError(422, 'VALIDATION_FAILED', 'Say why the claim is rejected, so it can be fixed.', { issues: [{ code: 'INVALID', message: 'Give a reason.', path: 'note' }] })
   const d = deciders()
   const me = d.me
@@ -245,18 +285,33 @@ claimsRouter.post('/claims/decide', (req, res) => {
     if (!canDecide(c, d)) throw forbidden(waitingFor(c) === 'finance' ? 'This claim waits for finance’s approval.' : 'This claim waits for the person’s reporting manager.')
     return c
   })
+  const long = claims.find((c) => !c.day_id && (JSON.parse(String(c.flags || '[]')) as string[]).includes('over_daily_km'))
+  if (b.decision === 'approve' && long && !b.note) throw new PlatformError(422, 'VALIDATION_FAILED', `${long.km} km was typed in, more than the daily limit. Say why you are approving it.`, { issues: [{ code: 'INVALID', message: 'Give a reason.', path: 'note' }] })
+  // Another amount than the one waiting: part of it, or a corrected one.
+  const adjusted = b.amount != null ? checkAdjusted(claims, b.decision, b.amount, b.note ?? null) : null
   const at = nowIso()
+  // The reason for another amount is kept with the amount, not a second time as the decision's note.
+  const note = adjusted !== null && adjusted !== claims[0].amount && adjusted !== (claims[0].claimed_amount ?? claims[0].amount) ? null : (b.note ?? null)
   let toFinance = 0
   tx(() => {
     for (const c of claims) {
-      if (b.decision === 'reject') store.claims.decide(c.claim_id, 'rejected', me, b.note ?? null, at)
+      if (adjusted !== null && adjusted !== c.amount) {
+        const claimed = c.claimed_amount ?? c.amount
+        const back = adjusted === claimed
+        store.claims.adjust(c.claim_id, { amount: adjusted, claimed: back ? null : claimed, by: back ? null : me, note: back ? null : b.note!, at })
+      }
+      if (b.decision === 'reject') {
+        // It goes back to the person as they claimed it.
+        if (c.claimed_amount !== null) store.claims.adjust(c.claim_id, { amount: c.claimed_amount, claimed: null, by: null, note: null, at })
+        store.claims.decide(c.claim_id, 'rejected', me, b.note ?? null, at)
+      }
       // The manager's approval sends it on to finance when the account asks for both.
       else if (waitingFor(c) === 'manager' && d.twoStep) {
-        store.claims.managerApprove(c.claim_id, me, b.note ?? null, at)
+        store.claims.managerApprove(c.claim_id, me, note, at)
         toFinance++
-      } else store.claims.decide(c.claim_id, 'approved', me, b.note ?? null, at)
+      } else store.claims.decide(c.claim_id, 'approved', me, note, at)
     }
-    recordAudit(`people.claims_${b.decision === 'approve' ? 'approved' : 'rejected'}`, { claims: claims.map((c) => ({ id: c.claim_id, user: c.user_id, amount: c.amount, step: waitingFor(c) })), note: b.note ?? null })
+    recordAudit(`people.claims_${b.decision === 'approve' ? 'approved' : 'rejected'}`, { claims: claims.map((c) => ({ id: c.claim_id, user: c.user_id, amount: adjusted ?? c.amount, ...(adjusted !== null && adjusted !== c.amount ? { was: c.amount, claimed: c.claimed_amount ?? c.amount } : {}), step: waitingFor(c) })), note: b.note ?? null })
   })
   res.json({ decided: claims.length, sent_to_finance: toFinance })
 })

@@ -100,7 +100,7 @@ export function SourcingPage() {
           <p className="text-sm text-ink-500">Prospective customers, from first contact to onboarding application.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <SyntheticBadge always />
+          {leads.some((l) => l.synthetic) && <SyntheticBadge always />}
           <ButtonLink to="/sourcing/new"><UserPlus className="size-4" aria-hidden /> New lead</ButtonLink>
         </div>
       </div>
@@ -177,7 +177,7 @@ export function SourcingPage() {
                         <MapPin className="size-3 shrink-0" aria-hidden />
                         {l.locality} · {SOURCE_LABEL[l.source]}
                         {l.referredBy && ` (${getCustomer(l.referredBy)?.name ?? l.referredBy})`}
-                        {scope === 'branch' && ` · ${getOfficer(l.officerId)?.name}`}
+                        {scope === 'branch' && getOfficer(l.officerId) && ` · ${getOfficer(l.officerId)!.name}`}
                       </p>
                     </div>
                     <div className="hidden shrink-0 text-right text-xs text-ink-500 sm:block">

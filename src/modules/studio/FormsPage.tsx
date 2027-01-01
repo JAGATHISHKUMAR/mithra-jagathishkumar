@@ -32,7 +32,7 @@ export function FormsPage() {
     <Page wide>
       <PageTitle
         title="Forms"
-        subtitle="What field teams fill in. Forms work offline, on the map and in reports."
+        subtitle="What field teams fill in. Answers show on phones, on the map and in reports."
         actions={<Button onClick={() => setOpen(true)}><FilePlus2 className="size-4" aria-hidden /> Create a custom form</Button>}
       />
       {objects.length === 0 ? (
@@ -102,14 +102,15 @@ function CustomFormDialog({ onClose, taken, hasTeam, appNames }: { onClose: () =
   const api = toApiName(label)
   const problems: string[] = []
   if (!label.trim()) problems.push('Name the form.')
-  else if (taken.some((o) => o.api_name === api)) problems.push('Another form or object already has this name.')
+  else if (taken.some((o) => o.api_name === api || o.label.trim().toLowerCase() === label.trim().toLowerCase())) problems.push('Another form or object already has this name.')
   if (!titleLabel.trim()) problems.push('Name the title question.')
   const qs = questions.filter((q) => q.label.trim())
   const reserved = new Set(['c__name', 'c__assigned_to', 'c__due_date', 'c__location', 'c__stage'])
   const qApi = (q: Question) => toApiName(q.label)
   const apis = qs.map(qApi)
   if (apis.some((a) => reserved.has(a))) problems.push('A question uses a name kept for the form itself (Title, Assigned to, Due date, Location, Stage): rename it.')
-  if (new Set(apis).size !== apis.length) problems.push('Two questions have the same name.')
+  const asked = [titleLabel, ...qs.map((q) => q.label)].map((x) => x.trim().toLowerCase())
+  if (new Set(apis).size !== apis.length || new Set(asked).size !== asked.length) problems.push('Two questions have the same name.')
   if (qs.some((q) => isDropdown(q.kind) && !q.options.split(',').some((x) => x.trim()))) problems.push('Give every dropdown its options, separated by commas.')
 
   const create = async () => {

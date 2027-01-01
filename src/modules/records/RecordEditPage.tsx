@@ -72,6 +72,8 @@ function Editor({ snap, object, record, lockedFields, settled, names }: { names?
       const fromUrl = params.get(f.api_name)
       if (fromUrl) d[f.api_name] = fromUrl
       else if (f.default !== undefined) d[f.api_name] = f.default
+      // A field officer filling in their own work: a required team-member question starts as themselves.
+      else if (f.required && f.lookup_object === 'mw__officer' && user?.role === 'field_officer' && user.person) d[f.api_name] = user.person.id
     }
     // With a workflow, a new record always starts in its first state.
     const wf = snap.workflows?.[object]

@@ -21,11 +21,12 @@ import { TransitionDialog } from './WorkflowPanel'
 
 type Column = { value: string; label: string }
 
-export function BoardView({ snap, object, records, names, field, summary, canMove, onMoved }: {
+export function BoardView({ snap, object, records, names, closed, field, summary, canMove, onMoved }: {
   snap: Snapshot
   object: ObjectDef
   records: StoredRecord[]
   names: RecordList['names']
+  closed?: string[]
   field: FieldDef
   summary: FieldDef[]
   canMove: boolean
@@ -123,7 +124,7 @@ export function BoardView({ snap, object, records, names, field, summary, canMov
                         </Link>
                         <dl className="mt-1 space-y-0.5 text-xs text-ink-500">
                           {summary.filter((f) => f.api_name !== object.name_field && f.api_name !== field.api_name).slice(0, 3).map((f) => (
-                            <div key={f.api_name} className="flex gap-1 truncate"><dt className="shrink-0">{f.label}:</dt><dd className="truncate text-ink-700"><FieldValue field={f} value={r.data[f.api_name]} names={names} /></dd></div>
+                            <div key={f.api_name} className="flex gap-1 truncate"><dt className="shrink-0">{f.label}:</dt><dd className="truncate text-ink-700"><FieldValue field={f} value={r.data[f.api_name]} names={names} closed={closed} /></dd></div>
                           ))}
                         </dl>
                       </div>

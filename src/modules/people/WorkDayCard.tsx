@@ -41,6 +41,7 @@ export function WorkDayCard() {
           {!day && (
             <p className="mt-1 max-w-prose text-sm text-ink-700">
               Start your day to record attendance and travel. MITHRA records your location only while you are on duty, until you end your day{isPhoneApp() ? '; a notification shows the whole time' : ''}.
+              {isPhoneApp() && data?.intouch ? ' Your organisation also shares it with Mappls InTouch during that time.' : ''}
             </p>
           )}
           {day?.on_duty && (
@@ -104,6 +105,8 @@ function TrackingLine({ day, tracker }: { day: NonNullable<ReturnType<typeof use
       {tracker.mode === 'phone' ? 'Recording on this phone, also with the screen off' : 'Recording in this browser while this page is open'}
       {tracker.lastFixAt ? ` · last position ${ago(new Date(tracker.lastFixAt).toISOString())}` : ' · waiting for the first position'}
       {tracker.queued > 0 && ` · ${tracker.queued} waiting to send`}
+      {tracker.intouch === 'on' && ' · shared with Mappls InTouch'}
+      {tracker.intouch === 'error' && ' · Mappls InTouch is not connected'}
     </p>
   )
 }

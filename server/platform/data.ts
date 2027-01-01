@@ -13,7 +13,8 @@ import { currentActor, nowIso, platformDb, tenantId, tx, ulid } from './db.ts'
 import { latestSnapshot, PlatformError } from './registry.ts'
 import { emit } from './automation.ts'
 import { myDataLimit, recordWithin, recordWithinSql, withPlacesAbove, type DataLimit } from './org/scope.ts'
-import { managersOnlyChanged, settledFields } from './settled.ts'
+import { PERSON_OBJECT } from './auth.ts'
+import { CASH_FIELDS, isCashRecord, managersOnlyChanged, settledFields } from './settled.ts'
 import { clientObjects } from './clients.ts'
 import { placeForNewRecord, placeAfterReassign, type Placing } from './org/placing.ts'
 import { conjuncts, lowersTheSame, welToSql, type SqlPart } from './welSql.ts'
@@ -284,6 +285,7 @@ export function createRecord(object: string, input: RecordData, formName?: strin
   if (issues.length) throw invalid(issues)
   const refIssues = checkReferences(snap, object, data, null)
   if (refIssues.length) throw invalid(refIssues)
+  implausible(snap, object, changedFields({}, data), data)
   const theirs = managersOnlyChanged(snap, object, changedFields({}, data)).filter((f) => JSON.stringify(data[f.api_name]) !== JSON.stringify(f.default))
   if (theirs.length) throw invalid(theirs.map((f) => ({ field: f.api_name, code: 'MANAGERS_ONLY', message: `Only a manager can set ${f.label.toLowerCase()}. Leave it empty.` })))
   const id = `${o.key_prefix}-${ulid()}`
@@ -354,11 +356,16 @@ export function writeUpdate(
   const refIssues = checkReferences(snap, object, data, id, current.data)
   if (refIssues.length) throw invalid(refIssues)
   const changes = changedFields(current.data, data)
+  implausible(snap, object, changes, data)
   if (opts.action !== 'transition' && !opts.evidence) {
     const locked = settledFields(snap, object, current)
     const touched = Object.keys(changes).filter((k) => locked.fields.has(k))
     if (touched.length)
       throw invalid(touched.map((k) => ({ field: k, code: 'SETTLED', message: `${fieldOf(snap, object, k)?.label ?? k} cannot change now: the ${o.label.toLowerCase()} is ${locked.state}.` })))
+    // A manager may correct a cash record, and says why in its notes.
+    const manager = ['branch_manager', 'head_office', 'hr'].includes(currentActor().role)
+    if (manager && isCashRecord(current.data) && CASH_FIELDS.some((k) => k in changes) && fieldOf(snap, object, 'mw__notes') && !('mw__notes' in changes))
+      throw invalid([{ field: 'mw__notes', code: 'REASON_NEEDED', message: 'This is a cash record: write why you are correcting it in Notes.' }])
     const theirs = managersOnlyChanged(snap, object, changes)
     if (theirs.length) throw invalid(theirs.map((f) => ({ field: f.api_name, code: 'MANAGERS_ONLY', message: `Only a manager can change ${f.label.toLowerCase()}.` })))
   }
@@ -438,14 +445,53 @@ function checkOwnRecord(r: StoredRecord) {
   if (level === 'own' && r.created_by !== currentActor().id) throw forbidden('You can only delete records you created.')
 }
 
+/** Limits that no form rule says: a task is not due years ago, and cash taken has to be possible. */
+function implausible(snap: Snapshot, object: string, changes: Record<string, unknown>, data: RecordData) {
+  const role = currentActor().role
+  if (role === 'system' || currentActor().id.startsWith('key:')) return
+  const due = snap.objects[object]?.work?.due_field
+  if (due && due in changes && typeof data[due] === 'string') {
+    const yearAgo = `${Number(today().slice(0, 4)) - 1}${today().slice(4)}`
+    if ((data[due] as string) < yearAgo) throw invalid([{ field: due, code: 'OUT_OF_RANGE', message: 'That date is more than a year ago. Check the year.' }])
+  }
+  if (object !== 'mw__collection_visit' || !('mw__amount' in changes || 'mw__mode' in changes || 'mw__borrower' in changes)) return
+  const amount = Number(data.mw__amount)
+  if (!(amount > 0)) return
+  const refuse = (message: string) => { throw invalid([{ field: 'mw__amount', code: 'OUT_OF_RANGE', message }]) }
+  if (data.mw__mode === 'Cash' && amount >= 200_000) refuse('Cash of ₹2,00,000 or more cannot be taken in one payment. Use another payment mode.')
+  if (role !== 'field_officer') return
+  const b = platformDb().prepare('SELECT data FROM rec WHERE tenant_id = ? AND id = ?').get(tenantId(), String(data.mw__borrower)) as { data: string } | undefined
+  const owed = b && (JSON.parse(b.data) as RecordData).mw__outstanding
+  if (typeof owed === 'number' && amount > owed) refuse(`This is more than the ₹${owed.toLocaleString('en-IN')} the customer owes. Ask your manager to record it.`)
+}
+
+/** Someone who signs in as this person would be left with no record of their own. */
+function signsInAs(object: string, id: string): string | null {
+  if (object !== PERSON_OBJECT) return null
+  const u = platformDb().prepare('SELECT display_name FROM app_user WHERE tenant_id = ? AND person_record_id = ? AND active = 1').get(tenantId(), id) as { display_name: string } | undefined
+  return u?.display_name ?? null
+}
+
+/** A customer who owes money, or has paid some, is not removed by a field officer. */
+function keptForMoney(object: string, r: StoredRecord): boolean {
+  if (object !== 'mw__borrower' || currentActor().role !== 'field_officer') return false
+  if (['mw__loan_amount', 'mw__outstanding', 'mw__overdue'].some((k) => Number(r.data[k]) > 0)) return true
+  return !!platformDb()
+    .prepare("SELECT 1 FROM rec WHERE tenant_id = ? AND object = 'mw__collection_visit' AND deleted_at IS NULL AND json_extract(data, '$.mw__borrower') = ? AND json_extract(data, '$.mw__amount') > 0 LIMIT 1")
+    .get(tenantId(), r.id)
+}
+
 export function deleteRecord(object: string, id: string) {
   const { snap } = latestSnapshot()
   objectOrThrow(snap, object)
   const current = visibleRow(snap, object, id)
   checkOwnRecord(current)
+  const user = signsInAs(object, id)
+  if (user) throw new PlatformError(409, 'RECORD_IN_USE', `${user} signs in with this record. Switch off their sign-in first (Users), then delete it.`)
+  if (keptForMoney(object, current)) throw new PlatformError(409, 'RECORD_SETTLED', 'This customer has a loan or has paid money, so they stay on record.', { remediation: 'Ask your manager if they were added by mistake.' })
   if (pendingApprovalId(id)) throw lockedForApproval()
   const settled = settledFields(snap, object, current)
-  if (settled.fields.size) throw new PlatformError(409, 'RECORD_SETTLED', `This ${snap.objects[object].label.toLowerCase()} is ${settled.state}, so it stays on record.`, { remediation: 'Ask your org admin if it was a mistake.' })
+  if (settled.fields.size) throw new PlatformError(409, 'RECORD_SETTLED', `This ${snap.objects[object].label.toLowerCase()} is ${settled.state}, so it stays on record.`, { remediation: 'Ask your manager or org admin if it was a mistake.' })
   // Records that look this one up keep their link; it shows as deleted until restored (no silent cascades).
   tx(() => {
     platformDb().prepare('UPDATE rec SET deleted_at = ?, system_version = system_version + 1, updated_at = ?, updated_by = ? WHERE tenant_id = ? AND id = ?').run(nowIso(), nowIso(), currentActor().id, tenantId(), id)
@@ -472,14 +518,18 @@ function canRemove(snap: Snapshot, r: StoredRecord): boolean {
   return withinReach(snap, r) && (level === 'all' || (level === 'own' && r.created_by === currentActor().id))
 }
 
-/** The ids on a record's links that the person may not open. */
-function closedLinks(snap: Snapshot, object: string, r: StoredRecord): string[] {
+/** The ids on these records' links that the person may not open. */
+function closedLinks(snap: Snapshot, object: string, ...records: StoredRecord[]): string[] {
+  const lookups = fieldsOf(snap, object).filter((f) => f.datatype === 'lookup')
+  const ids = new Set(records.flatMap((r) => lookups.map((f) => r.data[f.api_name])).filter((id): id is string => typeof id === 'string' && !!id))
   const read = platformDb().prepare('SELECT object, data, created_by, place_id, vertical_id FROM rec WHERE tenant_id = ? AND id = ?')
-  return fieldsOf(snap, object).flatMap((f) => {
-    const id = f.datatype === 'lookup' ? r.data[f.api_name] : null
-    if (typeof id !== 'string' || !id) return []
+  const scopes = new Map<string, Scope>()
+  return [...ids].filter((id) => {
     const t = read.get(tenantId(), id) as ({ object: string; data: string; created_by: string } & At) | undefined
-    return t && snap.objects[t.object] && inScope(scopeOf(snap, t.object), JSON.parse(t.data) as RecordData, t.created_by, t) ? [] : [id]
+    if (!t || !snap.objects[t.object]) return true
+    let scope = scopes.get(t.object)
+    if (!scope) scopes.set(t.object, (scope = scopeOf(snap, t.object)))
+    return !inScope(scope, JSON.parse(t.data) as RecordData, t.created_by, t)
   })
 }
 
@@ -495,7 +545,7 @@ export function getRecord(object: string, id: string) {
     /** Linked records this person cannot open: shown by name, without a link. */
     closed_links: closedLinks(snap, object, r),
     can_edit: canEdit(r),
-    can_remove: canRemove(snap, r) && !settled.fields.size,
+    can_remove: canRemove(snap, r) && !settled.fields.size && !keptForMoney(object, r) && !signsInAs(object, r.id),
     /** Fields that cannot change now, and the state that settled them. */
     locked_fields: [...new Set([...settled.fields, ...mine])],
     settled: settled.fields.size ? settled.state : null,
@@ -668,25 +718,25 @@ export type SlimRecord = Pick<StoredRecord, 'id' | 'created_at' | 'created_by' |
 /**
  * The rows of a record query (`select` is the "SELECT * FROM rec WHERE …" that prepareSelect builds), reading only `fields`
  * of each document, in one call to SQLite. A field that is not asked for is simply absent from `data`; one that is asked for
- * has exactly the value it has in the whole document.
+ * has exactly the value it has in the whole document. The rows come one at a time, so a big type is never held in memory as
+ * raw text and as records at once; the caller keeps only what it needs. Nothing may be written while it runs.
  */
-function slimRows(select: string, args: (string | number)[], fields: Iterable<string>, order = NEWEST_FIRST): SlimRecord[] {
+function* slimEach(select: string, args: (string | number)[], fields: Iterable<string>, order = NEWEST_FIRST): Generator<SlimRecord> {
   const names = [...new Set(fields)].filter((f) => SAFE_FIELD.test(f) && !SYSTEM_COLUMNS.has(f))
   const columns = `id, created_at, created_by, updated_at, place_id, vertical_id${names.length ? `, json_array(${names.map((f) => `data -> '$.${f}'`).join(', ')}) AS j` : ''}`
-  const rows = platformDb().prepare(select.replace('SELECT * FROM rec', `SELECT ${columns} FROM rec`) + order).all(...args) as (Omit<SlimRecord, 'data'> & { j?: string })[]
-  // One plain loop and one object per row: a rest/spread copy of every row cost as much as reading it at 30,000 rows.
-  const out: SlimRecord[] = new Array(rows.length)
-  for (let i = 0; i < rows.length; i++) {
-    const r = rows[i]
+  const read = platformDb().prepare(select.replace('SELECT * FROM rec', `SELECT ${columns} FROM rec`) + order)
+  // One object per row: a rest/spread copy of every row cost as much as reading it at 30,000 rows.
+  for (const r of read.iterate(...args) as Iterable<Omit<SlimRecord, 'data'> & { j?: string }>) {
     const data: RecordData = {}
     if (r.j) {
       const v = JSON.parse(r.j) as unknown[]
       for (let k = 0; k < names.length; k++) if (v[k] !== null) data[names[k]] = v[k]
     }
-    out[i] = { id: r.id, created_at: r.created_at, created_by: r.created_by, updated_at: r.updated_at, place_id: r.place_id, vertical_id: r.vertical_id, data }
+    yield { id: r.id, created_at: r.created_at, created_by: r.created_by, updated_at: r.updated_at, place_id: r.place_id, vertical_id: r.vertical_id, data }
   }
-  return out
 }
+
+const slimRows = (...a: Parameters<typeof slimEach>): SlimRecord[] => [...slimEach(...a)]
 
 /**
  * Records looked up by id go in as one JSON list that drives a join, so SQLite goes straight to each record by its primary key
@@ -714,6 +764,12 @@ function loadByIds(object: string, ids: string[]): StoredRecord[] {
 export function readSlim(object: string, fields: string[], query: Pick<ListQuery, 'where' | 'deleted'> = {}, and: [string, (string | number)[]] = ['', []], opts: { order?: string; limit?: number } = {}): SlimRecord[] {
   const prep = prepareSelect(object, query)
   return slimRows(prep.sql + and[0], [...prep.args, ...and[1]], fields, `${opts.order ?? NEWEST_FIRST}${opts.limit ? ` LIMIT ${Math.floor(opts.limit)}` : ''}`)
+}
+
+/** readSlim one record at a time, for counting over a big type without keeping its records. */
+export function eachSlim(object: string, fields: string[], query: Pick<ListQuery, 'where' | 'deleted'> = {}, and: [string, (string | number)[]] = ['', []]): Iterable<SlimRecord> {
+  const prep = prepareSelect(object, query)
+  return slimEach(prep.sql + and[0], [...prep.args, ...and[1]], fields)
 }
 
 /** Whole records of a type this person may see, newest change first, narrowed by more SQL (see readSlim). */
@@ -949,16 +1005,19 @@ export function listRecords(object: string, query: ListQuery) {
   const d = platformDb()
   // The database alone: no formula, no search or distance it cannot do, and a sort (if any) it can do exactly. It counts,
   // orders and cuts the page, so only the page is ever read (1 ms at 40,000 records, where reading every record took 1 s).
-  if (!needsMemory(plan) && (orderSql || !sortSpec)) {
+  // Only for a list of the whole type, whose order and count an index gives. Narrowed to one person's records, or by a filter, every
+  // record is tested, for the count and again for each page (1.5 s a page for a manager at 30,000 records): that goes below, once.
+  const wholeType = plan.args.length === 2 && !plan.filters.length
+  if (wholeType && !needsMemory(plan) && (orderSql || !sortSpec)) {
     // The page is remembered until a record of the type changes (the names of what its lookups point to are not: those
     // belong to other record types, and are looked up every time).
     const { total, rows } = memoForTypes([object], `page|${object}|${plan.where}|${plan.args.join('\u0001')}|${orderSql ?? ''}|${limit}|${offset}`, `${prep.snap.seq}`, () => {
       const total = (d.prepare(plan.where.replace('SELECT * FROM rec', 'SELECT COUNT(*) AS n FROM rec')).get(...plan.args) as { n: number }).n
       return { total, rows: (d.prepare(`${plan.where}${orderSql ?? NEWEST_FIRST} LIMIT ? OFFSET ?`).all(...plan.args, limit, offset) as Row[]).map(fromRow) }
     }, (v) => v.rows.length * 12 + 1)
-    return { total, records: rows, next_cursor: offset + limit < total ? String(offset + limit) : null, names: lookupNames(prep.snap, object, rows), snapshot_seq: prep.snap.seq }
+    return { total, records: rows, next_cursor: offset + limit < total ? String(offset + limit) : null, names: lookupNames(prep.snap, object, rows), closed_links: closedLinks(prep.snap, object, ...rows), snapshot_seq: prep.snap.seq }
   }
-  // Otherwise the few fields the query looks at are read from every record, and whole records only for the page. Which
+  // Otherwise the few fields the query looks at (if any) are read from every record, and whole records only for the page. Which
   // records match, in what order, is remembered until a record of the type changes: opening the next page, or the same
   // list again, does not read everything again.
   let distances: Map<string, number> | null = null
@@ -978,6 +1037,7 @@ export function listRecords(object: string, query: ListQuery) {
     records: page.map((r) => (distances ? { ...r, distance_m: distances.get(r.id) } : r)),
     next_cursor: offset + limit < total ? String(offset + limit) : null,
     names: lookupNames(prep.snap, object, page),
+    closed_links: closedLinks(prep.snap, object, ...page),
     snapshot_seq: prep.snap.seq,
   }
 }

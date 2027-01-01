@@ -14,6 +14,7 @@ import { currentActor } from './db.ts'
 import { forbidden } from './people/common.ts'
 import { policyRouter } from './people/policy.ts'
 import { workdayRouter } from './people/workday.ts'
+import { intouchRouter } from './people/intouch.ts'
 import { teamRouter } from './people/team.ts'
 import { claimsRouter } from './people/claims.ts'
 import { incentivesRouter } from './people/incentives.ts'
@@ -38,6 +39,7 @@ peopleRouter.use((_req, _res, next) => {
 // In the order the routes were declared when this was one file.
 peopleRouter.use(policyRouter)
 peopleRouter.use(workdayRouter)
+peopleRouter.use(intouchRouter)
 peopleRouter.use(teamRouter)
 peopleRouter.use(claimsRouter)
 peopleRouter.use(incentivesRouter)

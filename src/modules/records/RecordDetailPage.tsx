@@ -217,7 +217,7 @@ function Related({ snap, object, field, id }: { snap: Snapshot; object: string; 
               <Link to={`/o/${object}/${r.id}`} className="flex items-center justify-between gap-3 py-2 text-sm hover:text-brand-700">
                 <span className="truncate font-medium">{String(r.data[o.name_field] ?? r.id)}</span>
                 <span className="flex shrink-0 items-center gap-3 text-ink-500">
-                  {cols.map((c) => <span key={c.api_name}><FieldValue field={c} value={r.data[c.api_name]} names={list.names} /></span>)}
+                  {cols.map((c) => <span key={c.api_name}><FieldValue field={c} value={r.data[c.api_name]} names={list.names} closed={list.closed_links} /></span>)}
                 </span>
               </Link>
             </li>

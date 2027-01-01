@@ -33,6 +33,79 @@ export function ClaimFlags({ claim }: { claim: Claim }) {
   )
 }
 
+/** The amount that counts, with the claimed one struck through when an approver changed it. */
+export function ClaimAmount({ claim }: { claim: Claim }) {
+  return (
+    <span className="tabular-nums">
+      <span className="font-semibold">{rupees(claim.amount)}</span>
+      {claim.adjusted && <span className="block text-xs font-normal text-ink-500"><span className="sr-only">Claimed </span><s>{rupees(claim.adjusted.claimed)}</s></span>}
+    </span>
+  )
+}
+
+export function ClaimAdjusted({ claim }: { claim: Claim }) {
+  const a = claim.adjusted
+  if (!a) return null
+  return <p className="text-xs font-medium text-amber-800">{rupees(claim.amount)} approved of {rupees(a.claimed)} claimed, by {a.by}: {a.note}</p>
+}
+
+/** Approve one claim for another amount: part of it, or a corrected one. The server holds it to the pay rules. */
+export function AmountDialog({ claim, onClose, onDone }: { claim: Claim; onClose: () => void; onDone: (r: { sent_to_finance?: number }, amount: number) => void }) {
+  const uid = useId()
+  const [amount, setAmount] = useState(String(claim.amount))
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<{ text: string; field?: string } | null>(null)
+  const claimed = claim.adjusted?.claimed ?? claim.amount
+  const n = /^\d+(\.\d{1,2})?$/.test(amount) ? Number(amount) : NaN
+  const changed = n !== claim.amount
+
+  const approve = async () => {
+    setErr(null)
+    if (!(n > 0)) return setErr({ text: 'Enter an amount above zero, with at most 2 decimals. To pay nothing, reject the claim.', field: 'amount' })
+    if (changed && !note.trim()) return setErr({ text: 'Say why the amount is changed.', field: 'note' })
+    setBusy(true)
+    try {
+      onDone(await papi<{ sent_to_finance?: number }>('/people/claims/decide', { body: { ids: [claim.id], decision: 'approve', amount: n, note: note.trim() || null } }), n)
+    } catch (e) {
+      setErr({ text: e instanceof Error ? e.message : 'The claim was not approved.', field: e instanceof PlatformApiError ? e.issues[0]?.path : undefined })
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title="Approve another amount"
+      description={`${claim.user.name} · ${CLAIM_KIND_LABEL[claim.kind]} · claimed ${rupees(claimed)}`}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button onClick={() => void approve()} disabled={busy}>{busy && <Loader2 className="size-4 animate-spin" aria-hidden />} Approve {n > 0 ? rupees(n) : ''}</Button>
+        </>
+      }
+    >
+      <div className="grid gap-3">
+        {(claim.note || claim.receipt) && (
+          <div className="flex items-start gap-3">
+            {claim.receipt && <Receipt id={claim.receipt} />}
+            {claim.note && <p className="text-sm text-ink-700">{claim.note}</p>}
+          </div>
+        )}
+        <ClaimAdjusted claim={claim} />
+        <Labelled label="Amount to approve (₹)" htmlFor={`${uid}-a`} error={err?.field === 'amount' ? err.text : undefined} hint={n < claimed ? `${rupees(Math.round((claimed - n) * 100) / 100)} less than claimed.` : n > claimed ? `${rupees(Math.round((n - claimed) * 100) / 100)} more than claimed. It must stay within the pay rules.` : 'Lower it to approve part of the claim, or correct it.'}>
+          <input id={`${uid}-a`} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} aria-invalid={err?.field === 'amount' || undefined} className={inputCls} autoFocus />
+        </Labelled>
+        <Labelled label="Reason" htmlFor={`${uid}-n`} error={err?.field === 'note' ? err.text : undefined} hint={`${claim.user.name} sees this. Needed when the amount changes.`}>
+          <textarea id={`${uid}-n`} value={note} maxLength={500} rows={2} onChange={(e) => setNote(e.target.value)} aria-invalid={err?.field === 'note' || undefined} className={inputCls} />
+        </Labelled>
+      </div>
+      {err && err.field !== 'amount' && err.field !== 'note' && <p role="alert" className="mt-3 text-sm font-medium text-status-overdue">{err.text}</p>}
+    </Dialog>
+  )
+}
+
 export function Receipt({ id }: { id: string }) {
   const [open, setOpen] = useState(false)
   return (

@@ -40,6 +40,8 @@ export type ExtractionSource = 'ai' | 'rules'
 export type Extraction = {
   draft: VisitReportDraft
   source: ExtractionSource
+  /** How the money was paid, when the officer was asked. */
+  paymentMode?: 'Cash' | 'UPI'
   /** Model id when source is 'ai'. */
   model?: string
   /** Why the rule-based path was used, when an AI provider was expected. */
@@ -48,7 +50,7 @@ export type Extraction = {
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/
 
-const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 1000) : null)
+const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 4000) : null)
 const amount = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v) : null)
 const date = (v: unknown) => (typeof v === 'string' && ISO.test(v) && !Number.isNaN(Date.parse(v)) ? v : null)
 

@@ -27,6 +27,7 @@ import { accessRouter, myAccessRouter } from './access.ts'
 import { signupRouter } from './signup.ts'
 import { operatorRouter } from './operator.ts'
 import { peopleRouter } from './people.ts'
+import { leadsRouter } from './leads.ts'
 import { optOut, optoutInfo } from './customerMessages.ts'
 import { publicFormRouter } from './publicForms.ts'
 import { adminOnly, p } from './http/util.ts'
@@ -74,6 +75,7 @@ platformRouter.use((_req, _res, next) => {
 })
 
 platformRouter.use('/people', peopleRouter)
+platformRouter.use('/leads', leadsRouter)
 platformRouter.use('/meetings', meetingsRouter)
 platformRouter.use('/access', myAccessRouter)
 // Next best actions for the person signed in, and coaching nudges for managers.

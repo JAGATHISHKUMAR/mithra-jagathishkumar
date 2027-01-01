@@ -7,13 +7,15 @@ import { today } from '../../utils/date'
 import { API_BASE } from '../apiBase'
 import { authHeaders } from '../auth/session'
 import { parseVisitReport } from './visitParser'
+import { setSarvamReady } from '../voice/sarvamSpeech'
 import { sanitizeDraft, type CustomerOption, type Extraction } from './visitReport'
 
 
-export type AiStatus =
+export type AiStatus = (
   | { state: 'ready'; provider: string; model: string }
   | { state: 'not-configured' }
   | { state: 'offline' }
+) & { /** Set when Sarvam writes down and understands Indian languages. */ speech?: { provider: string; model: string } }
 
 let statusRequest: Promise<AiStatus> | null = null
 
@@ -22,8 +24,10 @@ export function getAiStatus(): Promise<AiStatus> {
   statusRequest ??= fetch(`${API_BASE}/api/health`, { signal: AbortSignal.timeout(4000) })
     .then(async (r) => {
       if (!r.ok) return { state: 'offline' } as const
-      const body = (await r.json()) as { ai?: { configured?: boolean; provider?: string; model?: string } }
-      return body.ai?.configured && body.ai.model ? ({ state: 'ready', provider: body.ai.provider ?? 'AI', model: body.ai.model } as const) : ({ state: 'not-configured' } as const)
+      const body = (await r.json()) as { ai?: { configured?: boolean; provider?: string; model?: string }; speech?: { provider: string; model: string } | null }
+      const speech = body.speech ?? undefined
+      setSarvamReady(!!speech)
+      return body.ai?.configured && body.ai.model ? ({ state: 'ready', provider: body.ai.provider ?? 'AI', model: body.ai.model, speech } as const) : ({ state: 'not-configured', speech } as const)
     })
     .catch(() => ({ state: 'offline' }) as const)
     .then((s) => {
@@ -61,7 +65,7 @@ export async function extractVisitReport(
 ): Promise<Extraction> {
   const rules = (notice?: string): Extraction => ({ draft: parseVisitReport(transcript, customers, { customerId: selectedCustomerId }), source: 'rules', notice })
   const status = await getAiStatus()
-  if (status.state !== 'ready') return rules(STATUS_NOTICE[status.state])
+  if (status.state !== 'ready' && !status.speech) return rules(STATUS_NOTICE[status.state])
   try {
     const res = await postJson<{ report: unknown; model: string }>(
       `${API_BASE}/api/ai/visit-report`,
@@ -70,6 +74,8 @@ export async function extractVisitReport(
     )
     const draft = sanitizeDraft(res.report, customers)
     if (!draft.customerId && selectedCustomerId) draft.customerId = selectedCustomerId
+    // The remarks keep the officer's own words in full, whatever the model summarised.
+    draft.remarks = transcript.trim() || draft.remarks
     return { draft, source: 'ai', model: res.model }
   } catch (e) {
     if (signal?.aborted) throw e

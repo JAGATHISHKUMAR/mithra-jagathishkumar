@@ -76,7 +76,7 @@ export function Customer360Page() {
           <SectionHeader title="Loan" subtitle={`${l.loanId} · ${l.product}`} />
           <dl className="grid grid-cols-2 gap-4">
             <Field label="Disbursed">{formatINR(l.disbursedAmount)}</Field>
-            <Field label="Disbursed on">{formatDay(l.disbursedOn)}</Field>
+            <Field label="Disbursed on">{l.disbursedOn ? formatDay(l.disbursedOn) : 'Not recorded'}</Field>
             <Field label="Instalment">{formatINR(l.instalment)} · {l.frequency}</Field>
             <Field label="Outstanding">{formatINR(l.outstanding)}</Field>
             <Field label="Overdue amount"><span className={l.overdueAmount ? 'text-status-overdue' : ''}>{formatINR(l.overdueAmount)}</span></Field>

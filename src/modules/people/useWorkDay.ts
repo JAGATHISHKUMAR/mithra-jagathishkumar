@@ -4,20 +4,26 @@ import { ensureTracking, flushNow, isPhoneApp, stopTracking, subscribeTracker, t
 import type { DayView } from '../../services/people/peopleApi'
 import type { PayPolicy, Vehicle } from '../../../shared/people'
 
-type Today = { today: string; day: DayView | null; policy: PayPolicy }
+/** `intouch`: this organisation's phones also share the work day with Mappls InTouch. */
+type Today = { today: string; day: DayView | null; policy: PayPolicy; intouch?: boolean }
 
 export type Position = { lat: number; lng: number; accuracy: number }
 
 /** One reading of the device's position (for the start and the end of the day). */
-export function currentPosition(timeout = 15_000): Promise<Position | null> {
-  if (!('geolocation' in navigator)) return Promise.resolve(null)
-  return new Promise((resolve) =>
-    navigator.geolocation.getCurrentPosition(
-      (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: Math.round(p.coords.accuracy) }),
-      () => resolve(null),
-      { enableHighAccuracy: true, timeout, maximumAge: 30_000 },
-    ),
-  )
+export async function currentPosition(timeout = 15_000): Promise<Position | null> {
+  if (!('geolocation' in navigator)) return null
+  const read = (options: PositionOptions) =>
+    new Promise<Position | 'denied' | null>((resolve) =>
+      navigator.geolocation.getCurrentPosition(
+        (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: Math.round(p.coords.accuracy) }),
+        (e) => resolve(e.code === e.PERMISSION_DENIED ? 'denied' : null),
+        options,
+      ),
+    )
+  let got = await read({ enableHighAccuracy: true, timeout, maximumAge: 30_000 })
+  // Indoors the exact fix can take too long: a rougher one from the network is better than none.
+  if (got === null) got = await read({ enableHighAccuracy: false, timeout, maximumAge: 120_000 })
+  return got === 'denied' ? null : got
 }
 
 /** This device records the day it started (a day started on the phone is not also recorded by a browser). */

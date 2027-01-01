@@ -41,7 +41,11 @@ let officerRecordByCode = new Map<string, string>()
 
 export async function loadPlatformFieldData(): Promise<FieldData> {
   const [officerRecs, groupRecs, borrowerRecs, taskRecs, visitRecs] = await Promise.all(Object.values(FIELD_OBJECTS).map(allRecords))
-  const branch: Branch = { synthetic: true, ...DEMO_BRANCH }
+  // A real organisation must not be shown the demo's branch name or place: centre on its own customers.
+  const own = !borrowerRecs.some((r) => r.created_by === SAMPLE_ACTOR) && !officerRecs.some((r) => r.created_by === SAMPLE_ACTOR)
+  const homes = borrowerRecs.map((r) => r.data.mw__home as GeoValue | undefined).filter((g): g is GeoValue => !!g)
+  const middle = homes.length ? { lat: homes.reduce((s, g) => s + g.lat, 0) / homes.length, lng: homes.reduce((s, g) => s + g.lng, 0) / homes.length } : DEMO_BRANCH.location
+  const branch: Branch = own ? { ...DEMO_BRANCH, synthetic: false, name: 'Your branch', code: '', address: '', location: middle } : { synthetic: true, ...DEMO_BRANCH }
 
   const codeByRecord = new Map<string, string>()
   const officers: Officer[] = officerRecs
