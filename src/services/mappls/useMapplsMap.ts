@@ -1,6 +1,7 @@
-import { isSupported, MapplsMap, type MapplsMapEvents, type MapplsMapOptions } from '@mapplsworld/maps-gl'
+import { isSupported, type MapplsMapEvents, type MapplsMapOptions } from '@mapplsworld/maps-gl'
 import { useEffect, useRef, useState } from 'react'
 import { MAPPLS_API_BASE, mapplsKey } from './config'
+import { WorldMap } from './worldMap'
 
 export type MapStatus =
   | { state: 'loading' }
@@ -41,7 +42,7 @@ type Options = Pick<MapplsMapOptions, 'center' | 'zoom' | 'padding'>
  */
 export function useMapplsMap(options: Options) {
   const containerRef = useRef<HTMLDivElement>(null)
-  const [map, setMap] = useState<MapplsMap | null>(null)
+  const [map, setMap] = useState<WorldMap | null>(null)
   const [status, setStatus] = useState<MapStatus>(() => {
     if (!isSupported()) return { state: 'error', code: 'unsupported', message: 'This browser cannot draw the map (WebGL is unavailable).' }
     return { state: 'loading' }
@@ -53,9 +54,9 @@ export function useMapplsMap(options: Options) {
     const el = containerRef.current
     if (!el || !isSupported()) return
 
-    let instance: MapplsMap
+    let instance: WorldMap
     try {
-      instance = new MapplsMap(el, {
+      instance = new WorldMap(el, {
         apiKey: mapplsKey(),
         apiBase: MAPPLS_API_BASE,
         theme: 'light',

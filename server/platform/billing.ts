@@ -192,8 +192,8 @@ export function meter(tenant: string, metric: Metric, qty = 1) {
 /** Which metric a Mappls proxy path counts towards, or null for calls that are free (config, health). */
 export function mapplsMetric(path: string): Metric | null {
   if (path.startsWith('/v1/styles/')) return 'mappls.map_load'
-  if (path.startsWith('/v1/tiles/') || path.startsWith('/v1/fonts/') || path.startsWith('/v1/sprites/')) return 'mappls.tiles'
-  if (path.startsWith('/v1/config') || path.startsWith('/v1/health')) return null
+  if (path.startsWith('/v1/tiles/') || path.startsWith('/v1/fonts/') || path.startsWith('/v1/sprites/') || path.startsWith('/v1/models/')) return 'mappls.tiles'
+  if (path.startsWith('/v1/config') || path.startsWith('/v1/immersive/config') || path.startsWith('/v1/health')) return null
   return 'mappls.api'
 }
 

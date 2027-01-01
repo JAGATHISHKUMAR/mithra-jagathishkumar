@@ -1,5 +1,7 @@
 import { Buffer } from 'node:buffer'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { promisify } from 'node:util'
+import { brotliCompress, constants, gzip } from 'node:zlib'
 
 const MAPPLS_ORIGIN = 'https://api.mappls.world'
 const PROXY_PREFIX = '/api/mappls'
@@ -8,7 +10,8 @@ const MAX_REQUEST_BYTES = 64 * 1024
 const RATE_WINDOW_MS = 60_000
 // Map requests per client address per minute. A deployment can change it with MAPPLS_PROXY_RATE_LIMIT; the browser
 // tests raise it, because every page they open draws a map from the same address.
-const DEFAULT_RATE_LIMIT = 240
+// One 3D view asks for a few hundred tiles as it opens, and more as the camera travels.
+const DEFAULT_RATE_LIMIT = 1500
 const rateLimit = () => {
   const n = Number(process.env.MAPPLS_PROXY_RATE_LIMIT)
   return Number.isInteger(n) && n > 0 ? n : DEFAULT_RATE_LIMIT
@@ -33,6 +36,8 @@ const allowedGetPrefixes = [
   '/v1/fonts/',
   '/v1/sprites/',
   '/v1/features/',
+  '/v1/immersive/',
+  '/v1/models',
   '/v1/search/',
   '/v1/geocode',
   '/v1/reverse',
@@ -116,7 +121,7 @@ function setCorsHeaders(res: ServerResponse, origin: string): void {
   res.setHeader('Access-Control-Allow-Origin', origin)
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
   res.setHeader('Access-Control-Allow-Headers', 'Accept, Content-Type, X-Mappls-Key, X-Mappls-Device, Accept-Language')
-  res.setHeader('Access-Control-Expose-Headers', 'X-Request-Id, X-Mappls-Status, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset, Retry-After')
+  res.setHeader('Access-Control-Expose-Headers', 'X-Request-Id, X-Mappls-Status, X-Mappls-Max-Zoom, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset, Retry-After')
   res.setHeader('Access-Control-Max-Age', '600')
   res.setHeader('Vary', 'Origin')
 }
@@ -163,6 +168,20 @@ export function isAllowedMapplsRequest(path: string, method: string): boolean {
       : path === prefix || path.startsWith(`${prefix}/`))
   }
   return method === 'POST' && allowedPostPaths.has(path)
+}
+
+const brotli = promisify(brotliCompress)
+const gzipped = promisify(gzip)
+
+/**
+ * Packs a tile again for the way to the browser: `fetch` unpacked it, and a 3D scene tile is 8 MB unpacked against
+ * 1.5 MB packed (hosts such as Vercel refuse answers over 4.5 MB). Pictures are packed already and stay as they are.
+ */
+async function pack(body: Buffer, contentType: string, accepts: string): Promise<{ body: Buffer; encoding: 'br' | 'gzip' | null }> {
+  if (body.byteLength < 16 * 1024 || contentType.startsWith('image/')) return { body, encoding: null }
+  if (/\bbr\b/.test(accepts)) return { body: await brotli(body, { params: { [constants.BROTLI_PARAM_QUALITY]: 4 } }), encoding: 'br' }
+  if (/\bgzip\b/.test(accepts)) return { body: await gzipped(body, { level: 5 }), encoding: 'gzip' }
+  return { body, encoding: null }
 }
 
 function rewriteValue(value: unknown, proxyBase: string, placeholder: string): unknown {
@@ -373,11 +392,13 @@ export async function proxyMappls(req: IncomingMessage, res: ServerResponse, opt
   }
 
   const responseHeaders = new Headers()
-  for (const name of ['content-type', 'x-request-id', 'x-mappls-status', 'x-ratelimit-limit', 'x-ratelimit-remaining', 'x-ratelimit-reset', 'retry-after']) {
+  for (const name of ['content-type', 'x-request-id', 'x-mappls-status', 'x-mappls-max-zoom', 'x-ratelimit-limit', 'x-ratelimit-remaining', 'x-ratelimit-reset', 'retry-after']) {
     const value = upstream.headers.get(name)
     if (value) responseHeaders.set(name, value)
   }
-  responseHeaders.set('Cache-Control', method === 'GET' && upstream.ok ? 'private, max-age=30' : 'no-store')
+  // A tile or model asked for by its version never changes, so the browser keeps it: a second look costs no quota.
+  const immutable = /^\/v1\/(tiles|models)\//.test(decodedPath) && /\bimmutable\b/.test(upstream.headers.get('cache-control') ?? '')
+  responseHeaders.set('Cache-Control', method !== 'GET' || !upstream.ok ? 'no-store' : immutable ? 'private, max-age=604800, immutable' : 'private, max-age=30')
   responseHeaders.set('X-Content-Type-Options', 'nosniff')
   responseHeaders.set('Vary', 'Origin')
   for (const [name, value] of responseHeaders) res.setHeader(name, value)
@@ -397,7 +418,10 @@ export async function proxyMappls(req: IncomingMessage, res: ServerResponse, opt
     sendJson(res, 502, 'unavailable', 'Mappls returned a response that could not be safely proxied.')
     return
   }
-  res.setHeader('Content-Length', responseBuffer.byteLength)
+  const packed = await pack(responseBuffer, contentType, String(req.headers['accept-encoding'] ?? ''))
+  if (packed.encoding) res.setHeader('Content-Encoding', packed.encoding)
+  res.setHeader('Vary', 'Origin, Accept-Encoding')
+  res.setHeader('Content-Length', packed.body.byteLength)
   res.statusCode = upstream.status
-  res.end(responseBuffer)
+  res.end(packed.body)
 }

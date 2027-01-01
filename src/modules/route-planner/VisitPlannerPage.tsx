@@ -161,7 +161,7 @@ export function VisitPlannerPage() {
                 </button>
               )}
             </MapViewControls>
-            {immersive && route && map && <ImmersiveRoute map={map} route={route} onExit={() => setImmersive(false)} insets={() => ({ bottom: 210, top: 70 })} />}
+            {immersive && route && map && <ImmersiveRoute map={map} route={route} mode={profile} onExit={() => setImmersive(false)} insets={() => ({ bottom: 210, top: 70 })} />}
           </>
         )}
       </div>

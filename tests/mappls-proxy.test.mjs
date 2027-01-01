@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Readable } from 'node:stream'
+import { brotliDecompressSync, gunzipSync } from 'node:zlib'
 import handler, { isAllowedMapplsRequest, proxyMappls, sanitizeMapplsResponse, withMapplsKey } from '../api/mappls.ts'
 
 test('Mappls proxy allows only the app read endpoints and route calculations', () => {
@@ -9,6 +10,10 @@ test('Mappls proxy allows only the app read endpoints and route calculations', (
   assert.equal(isAllowedMapplsRequest('/v1/geocode', 'GET'), true)
   assert.equal(isAllowedMapplsRequest('/v1/geocode-admin', 'GET'), false)
   assert.equal(isAllowedMapplsRequest('/v1/admin', 'GET'), false)
+  assert.equal(isAllowedMapplsRequest('/v1/immersive/config', 'GET'), true)
+  assert.equal(isAllowedMapplsRequest('/v1/tiles/scene/14/11723/7597.mst', 'GET'), true)
+  assert.equal(isAllowedMapplsRequest('/v1/models/MB1.glb', 'GET'), true)
+  assert.equal(isAllowedMapplsRequest('/v1/models-admin', 'GET'), false)
   assert.equal(isAllowedMapplsRequest('/v1/routes', 'POST'), true)
   assert.equal(isAllowedMapplsRequest('/v1/search/text', 'POST'), false)
 })
@@ -70,6 +75,38 @@ test('Mappls proxy injects its server key upstream and redacts it from the brows
     assert.equal(response.statusCode, 200)
     assert.equal(response.body.includes(serverKey), false)
     assert.match(response.body, /key=browser-proxy/)
+  } finally {
+    globalThis.fetch = previousFetch
+    if (previousKey === undefined) delete process.env.MAPPLS_SERVER_KEY
+    else process.env.MAPPLS_SERVER_KEY = previousKey
+  }
+})
+
+test('A 3D scene tile is packed for the browser and kept by it; a picture is left as it is', async () => {
+  const previousKey = process.env.MAPPLS_SERVER_KEY
+  const previousFetch = globalThis.fetch
+  process.env.MAPPLS_SERVER_KEY = 'msk_test_only_not_a_credential'
+  const tile = Buffer.alloc(200_000, 'mappls scene ')
+  const ask = async (path, type, encodings) => {
+    globalThis.fetch = async () => new Response(tile, { status: 200, headers: { 'content-type': type, 'cache-control': 'public, max-age=31536000, immutable' } })
+    const req = Readable.from([])
+    Object.assign(req, { method: 'GET', url: `/api/mappls${path}?v=1&key=browser-proxy`, headers: { origin: 'http://localhost:5173', 'x-real-ip': '203.0.113.43', 'accept-encoding': encodings } })
+    const res = { headers: new Map(), statusCode: 0, body: null, setHeader(n, v) { this.headers.set(n.toLowerCase(), v) }, end(b) { this.body = b } }
+    await handler(req, res)
+    return res
+  }
+  try {
+    const br = await ask('/v1/tiles/scene/14/1/2.mst', 'application/octet-stream', 'gzip, br')
+    assert.equal(br.headers.get('content-encoding'), 'br')
+    assert.equal(br.headers.get('content-length'), br.body.byteLength)
+    assert.deepEqual(brotliDecompressSync(br.body), tile)
+    assert.match(br.headers.get('cache-control'), /^private.*immutable/)
+    const gz = await ask('/v1/tiles/scene/14/1/2.mst', 'application/octet-stream', 'gzip')
+    assert.deepEqual(gunzipSync(gz.body), tile)
+    for (const plain of [await ask('/v1/tiles/scene/14/1/2.mst', 'application/octet-stream', ''), await ask('/v1/tiles/imagery/14/1/2', 'image/webp', 'gzip, br')]) {
+      assert.equal(plain.headers.has('content-encoding'), false)
+      assert.deepEqual(plain.body, tile)
+    }
   } finally {
     globalThis.fetch = previousFetch
     if (previousKey === undefined) delete process.env.MAPPLS_SERVER_KEY

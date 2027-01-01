@@ -31,6 +31,7 @@
     "@fontsource-variable/inter": "^5.3.2",
     "@fontsource-variable/noto-sans-devanagari": "^5.3.2",
     "@fontsource-variable/space-grotesk": "^5.3.1",
+    "@mapplsworld/immersive": "^0.3.0",
     "@mapplsworld/maps-gl": "^1.7.1",
     "@mapplsworld/sdk": "^2.1.0",
     "express": "^5.3.0",
